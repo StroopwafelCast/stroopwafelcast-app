@@ -2,6 +2,7 @@ import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEvent } from 'expo';
 import { useKeepAwake } from 'expo-keep-awake';
+import { NavigationBar } from 'expo-navigation-bar';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, type VideoPlayer, VideoView } from 'expo-video';
@@ -52,7 +53,9 @@ export default function PlayRoute() {
 
   return (
     <View style={styles.page}>
+      {/* Full screen: the system bars come back for a moment with a swipe from the edge. */}
       <StatusBar hidden />
+      <NavigationBar hidden />
       {info.isPending ? (
         <Loading />
       ) : info.isError ? (
