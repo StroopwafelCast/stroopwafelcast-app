@@ -113,6 +113,8 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
   const [panel, setPanel] = useState<'subtitles' | 'settings' | null>(null);
   const [scrub, setScrub] = useState<number | null>(null);
   const [upNext, setUpNext] = useState<false | 'credits' | 'ended'>(false);
+  /** Bumped by every press on the controls: the time until they hide starts again. */
+  const [touched, setTouched] = useState(0);
 
   const player = useVideoPlayer(null, (p) => {
     p.timeUpdateEventInterval = 0.25;
@@ -286,14 +288,15 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
 
   const cues = useSubtitleCues(info, subtitle);
 
-  // The controls hide after a while of playing.
+  // The controls hide after a few seconds without a touch while playing.
   useEffect(() => {
     if (!controls || !isPlaying || scrub != null || panel || upNext) return;
     const timer = setTimeout(() => setControls(false), HIDE_CONTROLS_MS);
     return () => clearTimeout(timer);
-  }, [controls, isPlaying, scrub, panel, upNext, position]);
+  }, [controls, isPlaying, scrub, panel, upNext, touched]);
 
   async function seek(target: number) {
+    setTouched((n) => n + 1);
     const to = Math.min(Math.max(0, target), Math.max(0, info.duration - 1));
     if (!method) return;
     if (!isConverted(method)) {
@@ -379,7 +382,11 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
 
   return (
     <Pressable style={styles.page} onPress={() => setControls((c) => !c)}>
-      <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls={false} contentFit="contain" />
+      {/* The video view never gets touches: as a native view it would take a finger's tap (one that moves a little) for
+          itself, and the controls wouldn't come back. */}
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls={false} contentFit="contain" />
+      </View>
       {status !== 'readyToPlay' && (
         <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
           <Loading />
@@ -410,7 +417,11 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
               <Ionicons name="play-back" size={30} color={colors.text} />
             </Pressable>
             <Pressable
-              onPress={() => (isPlaying ? player.pause() : resume())}
+              onPress={() => {
+                setTouched((n) => n + 1);
+                if (isPlaying) player.pause();
+                else resume();
+              }}
               hitSlop={12}
               accessibilityLabel={isPlaying ? 'Pause' : 'Play'}>
               <Ionicons name={isPlaying ? 'pause' : 'play'} size={48} color={colors.text} />
