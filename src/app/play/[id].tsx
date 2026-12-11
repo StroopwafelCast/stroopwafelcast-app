@@ -16,7 +16,9 @@ import { SeekBar } from '@/components/player/seek-bar';
 import { SubtitleOverlay } from '@/components/player/subtitle-overlay';
 import { UpNext } from '@/components/player/up-next';
 import { useActivity } from '@/components/player/use-activity';
+import { usePreview } from '@/components/player/use-preview';
 import { useSubtitleCues } from '@/components/player/use-subtitle-cues';
+import { useTapSeek } from '@/components/player/use-tap-seek';
 import { Button, ErrorText, Loading } from '@/components/ui';
 import { clock, episodeLabel, secondsToTicks } from '@/lib/format';
 import { plannedMethods, type Quality, qualityChoices } from '@/lib/plan';
@@ -287,6 +289,7 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
   }
 
   const cues = useSubtitleCues(info, subtitle);
+  const preview = usePreview(info.fileId);
 
   // The controls hide after a few seconds without a touch while playing.
   useEffect(() => {
@@ -313,6 +316,20 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
     setAttempt((a) => ({ ...a, start: from }));
   }
 
+  // Double taps on a side of the picture skip 10 s (the file as it is at once; a converted stream where they end).
+  const taps = useTapSeek({
+    width,
+    duration: info.duration,
+    position: () => positionRef.current,
+    immediate: !!method && !isConverted(method),
+    toggle: () => setControls((c) => !c),
+    onStep: () => {
+      setControls(true);
+      setTouched((n) => n + 1);
+    },
+    seek: (to) => void seek(to),
+  });
+
   // A pick is kept for the show (for its next episodes, on any device) and for this phone (for anything else).
   const keeping = useRef<Promise<unknown>>(Promise.resolve());
   function chooseSubtitle(key: string | null) {
@@ -337,7 +354,8 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
 
   if (failed || !method) return <Failure message={failed ?? plan.reason ?? 'This can’t be played in the app.'} />;
 
-  const shown = scrub ?? position;
+  const tip = scrub ?? taps.target;
+  const shown = tip ?? position;
   const title = info.seriesTitle
     ? `${info.seriesTitle} · ${[episodeLabel(info), info.title].filter(Boolean).join(' ')}`
     : info.title;
@@ -381,7 +399,7 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
         ];
 
   return (
-    <Pressable style={styles.page} onPress={() => setControls((c) => !c)}>
+    <Pressable style={styles.page} onPress={taps.onPress}>
       {/* The video view never gets touches: as a native view it would take a finger's tap (one that moves a little) for
           itself, and the controls wouldn't come back. */}
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -436,6 +454,8 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
               duration={info.duration}
               position={shown}
               chapters={info.chapters.map((c) => c.start)}
+              tip={tip}
+              preview={preview}
               onScrub={setScrub}
               onSeek={(to) => {
                 setScrub(null);
