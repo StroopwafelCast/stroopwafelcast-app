@@ -35,9 +35,9 @@ What works now, and what's planned, roughly in order.
 - [x] Progress and the server's Activity page
 - [x] Double-tapping the left or right of the picture to go back or forward 10 seconds
 - [x] Seek previews (thumbnails while dragging)
+- [x] Signing another device in (a TV, a computer): its QR scanned in the app (Account → Sign in another device), or its code typed
 - [ ] Quality that follows the connection, from a speed test
 - [ ] A first release: versioned APKs on GitHub's releases page
-- [ ] Approving a TV's sign-in code from the phone
 - [ ] Background play and picture-in-picture
 - [ ] Downloads, to watch without a connection
 - [ ] iPhone

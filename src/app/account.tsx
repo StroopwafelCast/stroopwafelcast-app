@@ -1,12 +1,15 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { $api, fetchClient } from '@/api/client';
+import { $api, fetchClient, type Me } from '@/api/client';
 import { BackButton } from '@/components/top-bar';
 import { Button, Muted } from '@/components/ui';
+import { userImageSource } from '@/lib/images';
 import { leaveServer, signedOut, useSession } from '@/lib/session';
 import { colors, radius, space, text } from '@/theme';
 
@@ -36,9 +39,18 @@ export default function Account() {
       </View>
       <View style={styles.content}>
         <View style={styles.card}>
-          <Text style={styles.name}>{me.data?.displayName ?? me.data?.username ?? ''}</Text>
-          <Muted>{server?.url.replace(/^https?:\/\//, '')} · {server?.version}</Muted>
+          {me.data && <Avatar person={me.data} />}
+          <View style={styles.who}>
+            <Text style={styles.name}>{me.data?.displayName ?? me.data?.username ?? ''}</Text>
+            <Muted>{server?.url.replace(/^https?:\/\//, '')} · {server?.version}</Muted>
+          </View>
         </View>
+        <Button
+          title="Sign in another device"
+          variant="secondary"
+          icon={<Ionicons name="qr-code-outline" size={18} color={colors.text} />}
+          onPress={() => router.push('/link')}
+        />
         <Button title="Sign out" onPress={signOut} />
         <Button title="Change server" variant="secondary" onPress={changeServer} />
         <Muted>StroopwafelCast app {Constants.expoConfig?.version}</Muted>
@@ -47,10 +59,34 @@ export default function Account() {
   );
 }
 
+/** Their picture on a circle, or their initial, as the web's UserAvatar. */
+function Avatar({ person }: { person: Me }) {
+  const source = userImageSource(person);
+  if (source) return <Image source={source} style={styles.avatar} contentFit="cover" transition={0} />;
+  return (
+    <View style={[styles.avatar, styles.initial]}>
+      <Text style={styles.initialText}>{person.displayName.trim().charAt(0).toUpperCase() || '?'}</Text>
+    </View>
+  );
+}
+
+const AVATAR = 44;
+
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
   head: { paddingHorizontal: space.lg, paddingVertical: space.sm },
   content: { padding: space.lg, gap: space.md },
-  card: { backgroundColor: colors.card, borderRadius: radius, padding: space.lg, gap: 2 },
+  card: {
+    backgroundColor: colors.card,
+    borderRadius: radius,
+    padding: space.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  who: { flex: 1, gap: 2 },
+  avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, backgroundColor: colors.muted },
+  initial: { alignItems: 'center', justifyContent: 'center' },
+  initialText: { color: colors.text, fontSize: text.title, fontWeight: '600' },
   name: { color: colors.text, fontSize: text.title, fontWeight: '600' },
 });

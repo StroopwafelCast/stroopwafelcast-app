@@ -35,6 +35,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ['expo-splash-screen', { backgroundColor: background, image: './assets/images/splash-icon.png', imageWidth: 96 }],
     ['expo-video', { supportsBackgroundPlayback: false, supportsPictureInPicture: false }],
     'expo-secure-store',
+    // The camera only scans a TV's sign-in QR: no microphone.
+    [
+      'expo-camera',
+      {
+        cameraPermission: "Allow $(PRODUCT_NAME) to scan a TV's sign-in code",
+        microphonePermission: false,
+        recordAudioAndroid: false,
+      },
+    ],
     // Servers at home speak plain HTTP.
     ['expo-build-properties', { android: { usesCleartextTraffic: true } }],
     './plugins/with-release-signing',
