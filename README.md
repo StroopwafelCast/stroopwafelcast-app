@@ -33,6 +33,7 @@ What works now, and what's planned, roughly in order.
 - [x] Subtitles (text and picture), audio tracks and a quality choice
 - [x] Skip intro and Up next
 - [x] Progress and the server's Activity page
+- [ ] Double-tapping the left or right of the picture to go back or forward 10 seconds
 - [ ] Quality that follows the connection, from a speed test
 - [ ] Seek previews (thumbnails while dragging)
 - [ ] A first release: versioned APKs on GitHub's releases page
