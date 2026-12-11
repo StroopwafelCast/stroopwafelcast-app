@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
@@ -39,6 +40,12 @@ export default function Account() {
           <Text style={styles.name}>{me.data?.displayName ?? me.data?.username ?? ''}</Text>
           <Muted>{server?.url.replace(/^https?:\/\//, '')} · {server?.version}</Muted>
         </View>
+        <Button
+          title="Sign in a TV"
+          variant="secondary"
+          icon={<Ionicons name="tv-outline" size={18} color={colors.text} />}
+          onPress={() => router.push('/link')}
+        />
         <Button title="Sign out" onPress={signOut} />
         <Button title="Change server" variant="secondary" onPress={changeServer} />
         <Muted>StroopwafelCast app {Constants.expoConfig?.version}</Muted>

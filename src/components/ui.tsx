@@ -57,14 +57,14 @@ export function Button({
   );
 }
 
-export function Field({ label, ...props }: TextInputProps & { label: string; ref?: Ref<React.ComponentRef<typeof TextInput>> }) {
+export function Field({ label, style, ...props }: TextInputProps & { label: string; ref?: Ref<React.ComponentRef<typeof TextInput>> }) {
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
         placeholderTextColor={colors.textMuted}
         selectionColor={colors.accent}
-        style={styles.input}
+        style={[styles.input, style]}
         {...props}
       />
     </View>

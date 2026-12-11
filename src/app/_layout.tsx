@@ -50,6 +50,7 @@ export default function RootLayout() {
             <Stack.Screen name="people/[id]" />
             <Stack.Screen name="collections/[id]" />
             <Stack.Screen name="account" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="link" />
             <Stack.Screen name="play/[id]" options={{ animation: 'fade', orientation: 'landscape' }} />
           </Stack.Protected>
         </Stack>
