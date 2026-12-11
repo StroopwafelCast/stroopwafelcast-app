@@ -41,9 +41,9 @@ export default function Account() {
           <Muted>{server?.url.replace(/^https?:\/\//, '')} · {server?.version}</Muted>
         </View>
         <Button
-          title="Sign in a TV"
+          title="Sign in another device"
           variant="secondary"
-          icon={<Ionicons name="tv-outline" size={18} color={colors.text} />}
+          icon={<Ionicons name="qr-code-outline" size={18} color={colors.text} />}
           onPress={() => router.push('/link')}
         />
         <Button title="Sign out" onPress={signOut} />

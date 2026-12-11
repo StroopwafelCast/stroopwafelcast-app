@@ -18,7 +18,7 @@ it('shows a code in two halves', () => {
   expect(formatCode('K7M')).toBe('K7M');
 });
 
-it('reads the code from a TV’s QR', () => {
+it('reads the code from a device’s QR', () => {
   expect(codeFromScan('http://media.test:8096/link?code=K7M4QX')).toBe('K7M4QX');
   expect(codeFromScan('https://media.test/link/?code=k7m4qx')).toBe('K7M4QX');
   expect(codeFromScan('http://192.0.2.7/link?from=tv&code=K7M-4QX#x')).toBe('K7M4QX');

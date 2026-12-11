@@ -1,5 +1,5 @@
 /**
- * Signing a TV in with its code (the server's docs/sign-in-with-a-code.md): codes as typed, shown and scanned. Matches
+ * Signing another device in with its code (the server's docs/sign-in-with-a-code.md): codes as typed, shown and scanned. Matches
  * the server's `SignInCodes` and the web's `lib/sign-in-code.ts`: 6 characters, no 0/O, 1/I/L.
  */
 export const CODE_LENGTH = 6;
@@ -17,8 +17,8 @@ export function formatCode(code: string): string {
 }
 
 /**
- * The code in a scanned QR: the TV's `{its address}/link?code=…`, or `stroopwafelcast://link?code=…`. The address
- * isn't compared with this app's server, since a TV may reach the same server by another name; a code from another
+ * The code in a scanned QR: the device's `{its address}/link?code=…`, or `stroopwafelcast://link?code=…`. The address
+ * isn't compared with this app's server, since a device may reach the same server by another name; a code from another
  * server is simply not found there. Null for anything else.
  */
 export function codeFromScan(data: string): string | null {

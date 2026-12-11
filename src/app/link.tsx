@@ -20,9 +20,9 @@ const message = (e: unknown) =>
       : "That didn't work.";
 
 /**
- * Signing a TV in with its code, as the web's /link (the server's docs/sign-in-with-a-code.md): the TV's QR scanned
- * here or its code typed, then the device that asked and its network, and Sign in as … or Deny. Also opened by
- * stroopwafelcast://link?code=….
+ * Signing another device in (a TV, a computer) with its code, as the web's /link (the server's
+ * docs/sign-in-with-a-code.md): its QR scanned here or its code typed, then the device that asked and its network,
+ * and Sign in as … or Deny. Also opened by stroopwafelcast://link?code=….
  */
 export default function Link() {
   const params = useLocalSearchParams<{ code?: string }>();
@@ -32,7 +32,7 @@ export default function Link() {
     <SafeAreaView style={styles.page}>
       <View style={styles.head}>
         <BackButton />
-        <Text style={styles.title}>Sign in a TV</Text>
+        <Text style={styles.title}>Sign in another device</Text>
       </View>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -117,7 +117,7 @@ function Scanner({ onCode }: { onCode: (code: string) => void }) {
           }}
         />
       </View>
-      {wrong && <ErrorText>That QR code isn&apos;t a TV&apos;s sign-in code.</ErrorText>}
+      {wrong && <ErrorText>That QR code isn&apos;t a sign-in code.</ErrorText>}
     </>
   );
 }
