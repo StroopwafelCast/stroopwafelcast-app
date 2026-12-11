@@ -21,6 +21,30 @@ on a phone that allows apps from unknown sources.
   repo's `web/src/assets/stroopwafelcast-mark.svg`. When the logo changes, copy it again, then
   `cd art && npm ci && npm run render`, and commit the PNGs.
 
+## Roadmap
+
+What works now, and what's planned, roughly in order.
+
+- [x] Finding the server: a scan of the home network, or a typed address
+- [x] Signing in with your account; signing out and changing server
+- [x] Browsing: Home, the libraries with sorting and filters, films, series and episodes, people, collections, search
+- [x] Marking things played and favourite
+- [x] Playing: the file as it is when the phone can, converted by the server when it can't; resume, seeking, chapters
+- [x] Subtitles (text and picture), audio tracks and a quality choice
+- [x] Skip intro and Up next
+- [x] Progress and the server's Activity page
+- [ ] Quality that follows the connection, from a speed test
+- [ ] Seek previews (thumbnails while dragging)
+- [ ] A first release: versioned APKs on GitHub's releases page
+- [ ] Approving a TV's sign-in code from the phone
+- [ ] Background play and picture-in-picture
+- [ ] Downloads, to watch without a connection
+- [ ] iPhone
+- [ ] Tablets
+- [ ] The Play Store
+
+Not planned: music, which the music apps that speak Subsonic already do well.
+
 ## Building
 
 Needs Node 26, JDK 17 and the Android SDK (platform 36, build tools 36), with `JAVA_HOME` and `ANDROID_HOME` set.
