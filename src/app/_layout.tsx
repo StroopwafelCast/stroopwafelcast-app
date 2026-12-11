@@ -1,0 +1,59 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+
+import { loadSession, useSession } from '@/lib/session';
+import { colors } from '@/theme';
+
+SplashScreen.preventAutoHideAsync();
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
+});
+
+const theme = {
+  ...DarkTheme,
+  colors: { ...DarkTheme.colors, background: colors.background, card: colors.background, text: colors.text },
+};
+
+export default function RootLayout() {
+  const { loaded, server, token } = useSession();
+
+  useEffect(() => {
+    loadSession().finally(() => SplashScreen.hideAsync());
+  }, []);
+
+  if (!loaded) return null;
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider value={theme}>
+        <StatusBar style="light" />
+        {/* Portrait everywhere but the player; each screen says so, so leaving the player always comes back upright. */}
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: colors.background },
+            orientation: 'portrait_up',
+          }}>
+          <Stack.Protected guard={!server}>
+            <Stack.Screen name="connect" />
+          </Stack.Protected>
+          <Stack.Protected guard={!!server && !token}>
+            <Stack.Screen name="sign-in" />
+          </Stack.Protected>
+          <Stack.Protected guard={!!server && !!token}>
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="items/[id]" />
+            <Stack.Screen name="libraries/[id]" />
+            <Stack.Screen name="people/[id]" />
+            <Stack.Screen name="collections/[id]" />
+            <Stack.Screen name="account" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="play/[id]" options={{ animation: 'fade', orientation: 'landscape' }} />
+          </Stack.Protected>
+        </Stack>
+      </ThemeProvider>
+    </QueryClientProvider>
+  );
+}
