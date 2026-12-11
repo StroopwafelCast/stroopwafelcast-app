@@ -30,9 +30,44 @@ if [ ! -f "$M/Films/Quillbrook Signal (2021)/Quillbrook Signal (2021).en.srt" ];
 fi
 clip "$M/Films/Tarnwick Ferry (2015)/Tarnwick Ferry (2015).mkv" 60 \
   -vf "interlace" -c:v libx264 -preset veryfast -flags +ildct+ilme -c:a aac -ac 2
+# Episodes: an intro and end credits as chapters, two audio tracks and embedded text subtitles.
+cat > "$WORK/chapters.txt" <<'META'
+;FFMETADATA1
+[CHAPTER]
+TIMEBASE=1/1000
+START=0
+END=10000
+title=Cold open
+[CHAPTER]
+TIMEBASE=1/1000
+START=10000
+END=40000
+title=Intro
+[CHAPTER]
+TIMEBASE=1/1000
+START=40000
+END=160000
+title=Story
+[CHAPTER]
+TIMEBASE=1/1000
+START=160000
+END=180000
+title=Credits
+META
+for i in $(seq 0 29); do
+  printf '%d\n00:%02d:%02d,000 --> 00:%02d:%02d,000\nEpisode line %d\n\n' \
+    $((i + 1)) $((i * 6 / 60)) $((i * 6 % 60)) $((i * 6 / 60)) $((i * 6 % 60 + 4)) $((i + 1))
+done > "$WORK/episode.srt"
 for e in 1 2 3; do
-  clip "$M/Series/The Pellow Orchard/Season 01/The Pellow Orchard - S01E0$e.mkv" 180 \
-    -c:v libx264 -preset veryfast -c:a aac -ac 2 -g 48
+  out="$M/Series/The Pellow Orchard/Season 01/The Pellow Orchard - S01E0$e.mkv"
+  [ -f "$out" ] && continue
+  mkdir -p "$(dirname "$out")"
+  "$FF" -nostdin -v error -y -f lavfi -i "testsrc2=size=1280x720:rate=24:duration=180" \
+    -f lavfi -i "sine=frequency=440:duration=180" -f lavfi -i "sine=frequency=660:duration=180" \
+    -i "$WORK/episode.srt" -i "$WORK/chapters.txt" \
+    -map 0:v -map 1:a -map 2:a -map 3:s -map_chapters 4 \
+    -c:v libx264 -preset veryfast -g 48 -c:a aac -ac 2 -c:s srt \
+    -metadata:s:a:0 language=eng -metadata:s:a:1 language=nld -metadata:s:s:0 language=eng "$out"
 done
 
 mkdir -p "$WORK/data" "$WORK/sticks"
