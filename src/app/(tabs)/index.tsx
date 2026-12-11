@@ -1,0 +1,60 @@
+import { router } from 'expo-router';
+import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { $api } from '@/api/client';
+import { PosterCard, Row, ThumbCard } from '@/components/cards';
+import { TopBar } from '@/components/top-bar';
+import { Failed, Loading } from '@/components/ui';
+import { colors, space } from '@/theme';
+
+export default function Home() {
+  const home = $api.useQuery('get', '/api/home');
+
+  return (
+    <SafeAreaView style={styles.page} edges={['top']}>
+      <TopBar title="Home" />
+      {home.isPending ? (
+        <Loading />
+      ) : home.isError ? (
+        <Failed error={home.error} onRetry={() => home.refetch()} />
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.content}
+          refreshControl={
+            <RefreshControl refreshing={home.isRefetching} onRefresh={() => void home.refetch()} tintColor={colors.text} />
+          }>
+          <Row
+            title="Continue watching"
+            data={home.data.continueWatching.filter((e) => e.item.kind !== 'Recording')}
+            keyOf={(e) => e.item.id}
+            render={(e) => <ThumbCard item={e.item} thumb={e.thumb} />}
+          />
+          <Row
+            title="Next up"
+            data={home.data.nextUp}
+            keyOf={(e) => e.item.id}
+            render={(e) => <ThumbCard item={e.item} thumb={e.thumb} />}
+          />
+          {home.data.libraries
+            .filter((library) => library.type === 'Movies' || library.type === 'Shows')
+            .map((library) => (
+              <Row
+                key={library.libraryId}
+                title={library.name}
+                data={library.latest}
+                keyOf={(latest) => latest.item.id}
+                render={(latest) => <PosterCard item={latest.item} />}
+                action={{ label: 'All', onPress: () => router.push(`/libraries/${library.libraryId}`) }}
+              />
+            ))}
+        </ScrollView>
+      )}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.background },
+  content: { gap: space.xl, paddingBottom: space.xl },
+});
