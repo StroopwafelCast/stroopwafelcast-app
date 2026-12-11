@@ -55,7 +55,7 @@ export function PosterCard({ item, width = POSTER_WIDTH }: { item: ItemSummary; 
       <View>
         <Picture image={item.primary} width={width} ratio={2 / 3} label={item.title} />
         <Badge item={item} />
-        {!!item.progress && !item.played && (
+        {!!item.progress && (
           <View style={styles.progress}>
             <ProgressBar value={item.progress} />
           </View>
@@ -88,7 +88,7 @@ export function ThumbCard({
       style={({ pressed }) => [{ width }, pressed && styles.pressed]}>
       <View>
         <Picture image={thumb ?? item.primary} width={width} ratio={16 / 9} label={item.title} />
-        {!!item.progress && !item.played && (
+        {!!item.progress && (
           <View style={styles.progress}>
             <ProgressBar value={item.progress} />
           </View>

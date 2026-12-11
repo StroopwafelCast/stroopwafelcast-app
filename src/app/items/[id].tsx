@@ -15,8 +15,8 @@ import { imageSource } from '@/lib/images';
 import { colors, radius, space, text } from '@/theme';
 
 /** Plays an item, from where it was left unless `fromStart`. */
-function play(item: { id: string; positionTicks?: number | null; played?: boolean }, fromStart = false) {
-  const t = !fromStart && !item.played && item.positionTicks ? Math.floor(ticksToSeconds(item.positionTicks)) : 0;
+function play(item: { id: string; positionTicks?: number | null }, fromStart = false) {
+  const t = !fromStart && item.positionTicks ? Math.floor(ticksToSeconds(item.positionTicks)) : 0;
   router.push(`/play/${item.id}?t=${t}`);
 }
 
@@ -45,7 +45,7 @@ function Episode({ episode }: { episode: ItemSummary }) {
             <Ionicons name="checkmark" size={11} color={colors.primaryText} />
           </View>
         )}
-        {!!episode.progress && !episode.played && (
+        {!!episode.progress && (
           <View style={styles.stillProgress}>
             <ProgressBar value={episode.progress} />
           </View>
@@ -104,7 +104,8 @@ export default function ItemPage() {
   const isSeries = item.kind === 'Series';
   const playable = item.kind === 'Movie' || item.kind === 'Episode' || item.kind === 'Extra';
   const target = isSeries ? item.playNext : playable ? item : null;
-  const resumable = !!target && !target.played && !!target.positionTicks;
+  // A resume point counts whether it was watched before or not (watching it again keeps both).
+  const resumable = !!target && !!target.positionTicks;
   const backdrop = item.backdrop ?? item.primary;
 
   const set = (body: { played?: boolean | null; isFavorite?: boolean | null }) =>
