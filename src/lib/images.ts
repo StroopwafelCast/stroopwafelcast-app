@@ -24,3 +24,14 @@ export function imageSource(image: ImageRef, width: number) {
     cacheKey: imagePath(image, PixelRatio.getPixelSizeForLayoutSize(width)),
   };
 }
+
+/** A person's picture, versioned by its hash (so cached for good), as the web's userImageUrl; null without one. */
+export function userImagePath(person: { id: string; imageHash?: string | null }): string | null {
+  return person.imageHash ? `/api/users/${person.id}/image?v=${person.imageHash}` : null;
+}
+
+/** An expo-image source for a person's picture, with the token; null without one. */
+export function userImageSource(person: { id: string; imageHash?: string | null }) {
+  const path = userImagePath(person);
+  return path ? { uri: serverUrl(path), headers: serverHeaders(), cacheKey: path } : null;
+}
