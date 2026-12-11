@@ -1,0 +1,46 @@
+import type { ConfigContext, ExpoConfig } from 'expo/config';
+
+import { version } from './package.json';
+
+// The build number: CI's run number (android.yml), so each APK installs over the last; 1 for local builds.
+const versionCode = Number(process.env.STROOPWAFELCAST_VERSION_CODE ?? 1);
+
+const background = '#0a0a0a';
+
+export default ({ config }: ConfigContext): ExpoConfig => ({
+  ...config,
+  name: 'StroopwafelCast',
+  slug: 'stroopwafelcast',
+  version,
+  orientation: 'portrait',
+  icon: './assets/images/icon.png',
+  scheme: 'stroopwafelcast',
+  userInterfaceStyle: 'dark',
+  backgroundColor: background,
+  android: {
+    package: 'org.stroopwafelcast.app',
+    versionCode,
+    adaptiveIcon: {
+      backgroundColor: '#1c120a',
+      foregroundImage: './assets/images/android-icon-foreground.png',
+      monochromeImage: './assets/images/android-icon-monochrome.png',
+    },
+    predictiveBackGestureEnabled: false,
+  },
+  ios: {
+    bundleIdentifier: 'org.stroopwafelcast.app',
+  },
+  plugins: [
+    'expo-router',
+    ['expo-splash-screen', { backgroundColor: background, image: './assets/images/splash-icon.png', imageWidth: 96 }],
+    ['expo-video', { supportsBackgroundPlayback: false, supportsPictureInPicture: false }],
+    'expo-secure-store',
+    // Servers at home speak plain HTTP.
+    ['expo-build-properties', { android: { usesCleartextTraffic: true } }],
+    './plugins/with-release-signing',
+  ],
+  experiments: {
+    typedRoutes: true,
+    reactCompiler: true,
+  },
+});

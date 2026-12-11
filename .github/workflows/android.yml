@@ -1,0 +1,98 @@
+# The Android app: checks (types, lint, unit tests) and an installable APK, kept as the artifact
+# stroopwafelcast-app-<version>. Pushes to main and dev sign it with the app's key from the repo's secrets (README), so
+# each build installs over the last; PRs get the debug key.
+name: Android app
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "26.13.0"
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test -- --ci
+
+  apk:
+    name: APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Gradle (cached)
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('package-lock.json') }}
+          restore-keys: gradle-
+      - run: npm ci
+
+      - name: Version
+        id: version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          echo "version=$version-$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "STROOPWAFELCAST_VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
+      - name: Android project
+        run: npx expo prebuild -p android --no-install
+
+      # Only where the secrets are (pushes here, not PRs from forks).
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        if: github.event_name != 'pull_request'
+        run: |
+          if [ -z "$KEYSTORE" ]; then echo "No ANDROID_KEYSTORE secret: the debug key signs this build."; exit 0; fi
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/stroopwafelcast.jks"
+          {
+            echo "STROOPWAFELCAST_KEYSTORE=$RUNNER_TEMP/stroopwafelcast.jks"
+            echo "STROOPWAFELCAST_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "STROOPWAFELCAST_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Build
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
+
+      - name: Keep the APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: stroopwafelcast-app-${{ steps.version.outputs.version }}
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
+          if-no-files-found: error
