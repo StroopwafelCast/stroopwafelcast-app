@@ -323,10 +323,8 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
     position: () => positionRef.current,
     immediate: !!method && !isConverted(method),
     toggle: () => setControls((c) => !c),
-    onStep: () => {
-      setControls(true);
-      setTouched((n) => n + 1);
-    },
+    // Controls that are up stay up while tapping; hidden ones stay hidden.
+    onStep: () => setTouched((n) => n + 1),
     seek: (to) => void seek(to),
   });
 
@@ -354,8 +352,7 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
 
   if (failed || !method) return <Failure message={failed ?? plan.reason ?? 'This can’t be played in the app.'} />;
 
-  const tip = scrub ?? taps.target;
-  const shown = tip ?? position;
+  const shown = scrub ?? position;
   const title = info.seriesTitle
     ? `${info.seriesTitle} · ${[episodeLabel(info), info.title].filter(Boolean).join(' ')}`
     : info.title;
@@ -454,7 +451,7 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
               duration={info.duration}
               position={shown}
               chapters={info.chapters.map((c) => c.start)}
-              tip={tip}
+              tip={scrub}
               preview={preview}
               onScrub={setScrub}
               onSeek={(to) => {
@@ -485,6 +482,15 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
           onCancel={() => (upNext === 'ended' ? router.back() : setUpNext(false))}
         />
       )}
+      {taps.streak && (
+        <View
+          style={[styles.skipped, taps.streak.side < 0 ? { left: insets.left + width / 12 } : { right: insets.right + width / 12 }]}
+          pointerEvents="none">
+          {taps.streak.side < 0 && <Ionicons name="play-back" size={18} color={colors.text} />}
+          <Text style={styles.skippedText}>{taps.streak.seconds} s</Text>
+          {taps.streak.side > 0 && <Ionicons name="play-forward" size={18} color={colors.text} />}
+        </View>
+      )}
       {panel && <OptionsPanel sections={sections} onClose={() => setPanel(null)} />}
     </Pressable>
   );
@@ -513,4 +519,17 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   skipText: { color: colors.text, fontSize: text.body, fontWeight: '500' },
+  skipped: {
+    position: 'absolute',
+    top: '50%',
+    marginTop: -20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    height: 40,
+    paddingHorizontal: space.md,
+    borderRadius: 20,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
+  skippedText: { color: colors.text, fontSize: text.body, fontWeight: '600', fontVariant: ['tabular-nums'] },
 });

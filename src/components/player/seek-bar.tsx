@@ -19,7 +19,7 @@ export type Preview = {
 
 /**
  * The film's whole length, whatever part of it the stream holds; dragging shows the time, letting go seeks. While
- * dragging, or while `tip` is set (double taps), the moment's thumbnail and time show over the bar.
+ * dragging (`tip`), the moment's thumbnail and time show over the bar.
  */
 export function SeekBar({
   duration,
@@ -35,7 +35,7 @@ export function SeekBar({
   chapters: number[];
   onScrub: (time: number) => void;
   onSeek: (time: number) => void;
-  /** A moment to show over the bar: the drag's, or where double taps are going. */
+  /** The drag's moment, shown over the bar. */
   tip: number | null;
   preview?: Preview;
 }) {
