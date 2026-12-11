@@ -12,8 +12,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { $api, fetchClient, type PlaybackInfo, serverHeaders, serverUrl } from '@/api/client';
 import { Button, ErrorText, Loading } from '@/components/ui';
 import { clock, episodeLabel, secondsToTicks } from '@/lib/format';
-import { isConverted, type Method, needsKeyframe, plannedMethods, streamPath } from '@/lib/stream';
+import { plannedMethods } from '@/lib/plan';
+import { isConverted, type Method, needsKeyframe, streamPath } from '@/lib/stream';
 import { colors, space, text } from '@/theme';
+import { mediaCapabilities } from '../../../modules/media-caps';
 
 /** Without data this long, the next method is tried. */
 const STALL_MS = 15_000;
@@ -65,7 +67,8 @@ function Failure({ message }: { message: string }) {
 function Player({ info, start }: { info: PlaybackInfo; start: number }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const [methods] = useState(() => plannedMethods(info));
+  const [plan] = useState(() => plannedMethods(info, mediaCapabilities()));
+  const methods = plan.methods;
   const [session] = useState(newSession);
   const [attempt, setAttempt] = useState({ index: 0, start });
   const method: Method | undefined = methods[attempt.index];
@@ -205,7 +208,7 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
     setAttempt((a) => ({ index: a.index, start: from }));
   }
 
-  if (failed || !method) return <Failure message={failed ?? 'This can’t be played in the app.'} />;
+  if (failed || !method) return <Failure message={failed ?? plan.reason ?? 'This can’t be played in the app.'} />;
 
   const shown = scrub ?? position;
   const title = info.seriesTitle
