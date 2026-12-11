@@ -1,5 +1,5 @@
 /** How long a tap on a side waits for a second one. */
-export const DOUBLE_TAP_MS = 200;
+export const DOUBLE_TAP_MS = 300;
 /** A streak of double-tap seeking lasts this long after its last tap. */
 export const STREAK_MS = 700;
 /** Each tap of a streak goes this far. */

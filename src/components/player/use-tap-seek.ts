@@ -6,7 +6,7 @@ import { DOUBLE_TAP_MS, type Side, sideOf, STREAK_MS, stepFrom, tapAction } from
 /**
  * Taps on the picture. The middle third shows or hides the controls at once. A double tap on the left or right third
  * goes 10 s back or forward and starts a streak in which every tap on a side goes 10 s more, until 700 ms after the
- * last; so a single tap on a side waits 200 ms for a second one before it shows or hides the controls, and a double
+ * last; so a single tap on a side waits 300 ms for a second one before it shows or hides the controls, and a double
  * tap leaves them as they are. `streak` is the side last tapped and how far the streak has gone, for a label on that
  * side. `immediate`: each step seeks at once (the file as it is); otherwise only
  * where the streak ends is sought (a converted stream starts again for every seek).
