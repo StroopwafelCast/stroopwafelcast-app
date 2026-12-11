@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, PixelRatio, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { $api, ApiError, fetchClient, unwrap } from '@/api/client';
@@ -116,11 +116,37 @@ function Scanner({ onCode }: { onCode: (code: string) => void }) {
             else setWrong(true);
           }}
         />
+        <Viewfinder />
       </View>
       {wrong && <ErrorText>That QR code isn&apos;t a sign-in code.</ErrorText>}
     </>
   );
 }
+
+/** Where to aim: a square in the middle of the camera's picture, its corners marked and the rest dimmed. */
+function Viewfinder() {
+  // The dimmed part is one border, in whole pixels: strips side by side would leave hairline seams.
+  const [size, setSize] = useState(0);
+  const m = PixelRatio.roundToNearestPixel(size * AIM_MARGIN);
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none" onLayout={(e) => setSize(e.nativeEvent.layout.width)}>
+      {size > 0 && (
+        <>
+          <View style={[StyleSheet.absoluteFill, styles.dim, { borderWidth: m }]} />
+          <View style={[styles.corner, { top: m, left: m }, styles.topLeft]} />
+          <View style={[styles.corner, { top: m, right: m }, styles.topRight]} />
+          <View style={[styles.corner, { bottom: m, left: m }, styles.bottomLeft]} />
+          <View style={[styles.corner, { bottom: m, right: m }, styles.bottomRight]} />
+        </>
+      )}
+    </View>
+  );
+}
+
+/** The space around the square to aim at, as a share of the camera's square picture. */
+const AIM_MARGIN = 0.18;
+const CORNER = 28;
+const CORNER_LINE = 4;
 
 function CodeDetails({ code, onOther }: { code: string; onOther: () => void }) {
   const me = $api.useQuery('get', '/api/auth/me');
@@ -209,6 +235,12 @@ const styles = StyleSheet.create({
   content: { padding: space.lg, gap: space.md },
   frame: { aspectRatio: 1, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.card },
   blocked: { alignItems: 'center', justifyContent: 'center', gap: space.lg },
+  dim: { borderColor: 'rgba(0,0,0,0.45)' },
+  corner: { position: 'absolute', width: CORNER, height: CORNER, borderColor: colors.text },
+  topLeft: { borderTopWidth: CORNER_LINE, borderLeftWidth: CORNER_LINE, borderTopLeftRadius: radius },
+  topRight: { borderTopWidth: CORNER_LINE, borderRightWidth: CORNER_LINE, borderTopRightRadius: radius },
+  bottomLeft: { borderBottomWidth: CORNER_LINE, borderLeftWidth: CORNER_LINE, borderBottomLeftRadius: radius },
+  bottomRight: { borderBottomWidth: CORNER_LINE, borderRightWidth: CORNER_LINE, borderBottomRightRadius: radius },
   codeInput: { fontFamily: 'monospace', letterSpacing: 4 },
   card: { backgroundColor: colors.card, borderRadius: radius, padding: space.lg, gap: space.sm },
   row: { flexDirection: 'row', gap: space.md },
