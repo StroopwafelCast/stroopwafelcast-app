@@ -97,6 +97,16 @@ export function ProgressBar({ value }: { value: number }) {
   );
 }
 
+/** How far something has been watched, along a picture's bottom edge (inside its rounded, clipped box), as on the web. */
+export function EdgeProgress({ value }: { value: number | null | undefined }) {
+  if (!value || value <= 0 || value >= 1) return null;
+  return (
+    <View style={styles.edge}>
+      <View style={[styles.edgeFill, { width: `${value * 100}%` }]} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   heading: { color: colors.text, fontSize: text.title, fontWeight: '600' },
   muted: { color: colors.textMuted, fontSize: text.small },
@@ -129,5 +139,7 @@ const styles = StyleSheet.create({
   },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl },
   track: { height: 3, backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 2, overflow: 'hidden' },
-  fill: { height: 3, backgroundColor: colors.accent },
+  fill: { height: 3, backgroundColor: colors.primary },
+  edge: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, backgroundColor: 'rgba(0,0,0,0.5)' },
+  edgeFill: { height: 4, backgroundColor: colors.primary },
 });

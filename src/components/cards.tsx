@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { ImageRef, ItemSummary } from '@/api/client';
-import { ProgressBar } from '@/components/ui';
+import { EdgeProgress } from '@/components/ui';
 import { episodeLabel } from '@/lib/format';
 import { imageSource } from '@/lib/images';
 import { colors, radius, space, text } from '@/theme';
@@ -17,7 +17,19 @@ export function openItem(item: { id: string }) {
   router.push(`/items/${item.id}`);
 }
 
-function Picture({ image, width, ratio, label }: { image?: ImageRef | null; width: number; ratio: number; label: string }) {
+function Picture({
+  image,
+  width,
+  ratio,
+  label,
+  children,
+}: {
+  image?: ImageRef | null;
+  width: number;
+  ratio: number;
+  label: string;
+  children?: ReactNode;
+}) {
   return (
     <View style={[styles.picture, { width, height: width / ratio }]}>
       {image ? (
@@ -27,6 +39,7 @@ function Picture({ image, width, ratio, label }: { image?: ImageRef | null; widt
           {label}
         </Text>
       )}
+      {children}
     </View>
   );
 }
@@ -53,13 +66,10 @@ export function PosterCard({ item, width = POSTER_WIDTH }: { item: ItemSummary; 
   return (
     <Pressable onPress={() => openItem(item)} style={({ pressed }) => [{ width }, pressed && styles.pressed]}>
       <View>
-        <Picture image={item.primary} width={width} ratio={2 / 3} label={item.title} />
+        <Picture image={item.primary} width={width} ratio={2 / 3} label={item.title}>
+          <EdgeProgress value={item.progress} />
+        </Picture>
         <Badge item={item} />
-        {!!item.progress && (
-          <View style={styles.progress}>
-            <ProgressBar value={item.progress} />
-          </View>
-        )}
       </View>
       <Text style={styles.title} numberOfLines={1}>
         {item.title}
@@ -87,12 +97,9 @@ export function ThumbCard({
       onPress={onPress ?? (() => openItem(item))}
       style={({ pressed }) => [{ width }, pressed && styles.pressed]}>
       <View>
-        <Picture image={thumb ?? item.primary} width={width} ratio={16 / 9} label={item.title} />
-        {!!item.progress && (
-          <View style={styles.progress}>
-            <ProgressBar value={item.progress} />
-          </View>
-        )}
+        <Picture image={thumb ?? item.primary} width={width} ratio={16 / 9} label={item.title}>
+          <EdgeProgress value={item.progress} />
+        </Picture>
       </View>
       <Text style={styles.title} numberOfLines={1}>
         {item.seriesTitle ?? item.title}
@@ -166,7 +173,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: { color: colors.primaryText, fontSize: 11, fontWeight: '700' },
-  progress: { position: 'absolute', left: space.xs, right: space.xs, bottom: space.xs },
   row: { gap: space.sm },
   rowHead: {
     flexDirection: 'row',

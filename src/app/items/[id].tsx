@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { $api, type ItemDetail, type ItemSummary } from '@/api/client';
 import { Row, ThumbCard } from '@/components/cards';
 import { BackButton } from '@/components/top-bar';
-import { Button, Failed, Loading, Muted, ProgressBar } from '@/components/ui';
+import { Button, EdgeProgress, Failed, Loading, Muted, ProgressBar } from '@/components/ui';
 import { episodeLabel, runtime, ticksToSeconds } from '@/lib/format';
 import { imageSource } from '@/lib/images';
 import { colors, radius, space, text } from '@/theme';
@@ -45,11 +45,7 @@ function Episode({ episode }: { episode: ItemSummary }) {
             <Ionicons name="checkmark" size={11} color={colors.primaryText} />
           </View>
         )}
-        {!!episode.progress && (
-          <View style={styles.stillProgress}>
-            <ProgressBar value={episode.progress} />
-          </View>
-        )}
+        <EdgeProgress value={episode.progress} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={styles.episodeTitle} numberOfLines={2}>
@@ -219,7 +215,6 @@ const styles = StyleSheet.create({
   episodes: { paddingHorizontal: space.lg, gap: space.md },
   episode: { flexDirection: 'row', gap: space.md },
   still: { width: 140, height: 79, borderRadius: radius, backgroundColor: colors.card, overflow: 'hidden' },
-  stillProgress: { position: 'absolute', left: 4, right: 4, bottom: 4 },
   playedMark: {
     position: 'absolute',
     top: 4,
