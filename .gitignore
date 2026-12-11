@@ -44,3 +44,7 @@ example
 
 # The art script's packages
 art/node_modules/
+
+# Local native modules' build output
+modules/*/android/build/
+modules/*/android/.cxx/
