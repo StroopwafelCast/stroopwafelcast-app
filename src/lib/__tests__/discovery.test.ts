@@ -1,4 +1,4 @@
-import { candidateUrls, subnetHosts } from '../discovery';
+import { candidateUrls, subnetHosts, versionAtLeast } from '../discovery';
 
 describe('candidateUrls', () => {
   it('adds http and tries the default port first', () => {
@@ -44,5 +44,16 @@ describe('candidateUrls, more', () => {
   it('refuses a bad port or spaces in the name', () => {
     expect(candidateUrls('media.test:99999')).toEqual([]);
     expect(candidateUrls('media test')).toEqual([]);
+  });
+});
+
+describe('versionAtLeast', () => {
+  it('compares versions, counting builds of the same version', () => {
+    expect(versionAtLeast('0.9.9', '0.9.9')).toBe(true);
+    expect(versionAtLeast('0.9.9-dev.4', '0.9.9')).toBe(true);
+    expect(versionAtLeast('0.10.0', '0.9.9')).toBe(true);
+    expect(versionAtLeast('1.0.0', '0.9.9')).toBe(true);
+    expect(versionAtLeast('0.9.8', '0.9.9')).toBe(false);
+    expect(versionAtLeast('nonsense', '0.9.9')).toBe(false);
   });
 });

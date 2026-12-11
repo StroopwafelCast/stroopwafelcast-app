@@ -91,6 +91,11 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
   });
   const position = offset + (time?.currentTime ?? 0);
   const positionRef = useRef(position);
+  // Whether this attempt's stream has played (reached readyToPlay).
+  const started = useRef(false);
+  useEffect(() => {
+    started.current = false;
+  }, [attempt]);
   useEffect(() => {
     positionRef.current = position;
   }, [position]);
@@ -144,10 +149,6 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
     if (status === 'error') next(error?.message ?? 'This can’t be played on this phone.');
   }, [status, error, next]);
   // Only before a stream first plays: buffering later isn't a reason to give it up.
-  const started = useRef(false);
-  useEffect(() => {
-    started.current = false;
-  }, [attempt]);
   useEffect(() => {
     if (status === 'readyToPlay') started.current = true;
     if (started.current) return;
@@ -177,12 +178,15 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
   }, [isPlaying, report]);
   useEffect(() => () => report(), [report]);
   useEffect(() => {
+    // The player also says it ended while it swaps its empty first source for the stream: only the end of a stream
+    // that played, near the end of the film, is the end.
     const sub = player.addListener('playToEnd', () => {
+      if (!started.current || positionRef.current < Math.min(info.duration * 0.9, info.duration - 30)) return;
       report(true);
       router.back();
     });
     return () => sub.remove();
-  }, [player, report]);
+  }, [player, report, info.duration]);
 
   // The controls hide after a while of playing.
   useEffect(() => {

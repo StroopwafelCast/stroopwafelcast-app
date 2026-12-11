@@ -4,23 +4,9 @@ import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } f
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, ErrorText, Field, Heading, Muted } from '@/components/ui';
-import { findTyped, scan } from '@/lib/discovery';
+import { findTyped, MIN_SERVER_VERSION, scan, versionAtLeast } from '@/lib/discovery';
 import { type Server, chooseServer, useSession } from '@/lib/session';
 import { colors, radius, space, text } from '@/theme';
-
-/** Too old for the app: no POST /api/auth/token (before the phone app's sign-in). */
-async function tooOld(server: Server) {
-  try {
-    const response = await fetch(`${server.url}/api/auth/token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-StroopwafelCast-Request': '1' },
-      body: '{}',
-    });
-    return response.status === 404 || response.status === 405;
-  } catch {
-    return false;
-  }
-}
 
 export default function Connect() {
   const { servers: saved } = useSession();
@@ -47,7 +33,7 @@ export default function Connect() {
     setError(null);
     setBusy(true);
     try {
-      if (await tooOld(server)) {
+      if (!versionAtLeast(server.version, MIN_SERVER_VERSION)) {
         setError(`This server (${server.version}) is too old for the app. Update it first.`);
         return;
       }

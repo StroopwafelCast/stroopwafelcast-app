@@ -1,5 +1,16 @@
 import type { Server } from './session';
 
+/** The first server version with sign-in for apps (POST /api/auth/token). */
+export const MIN_SERVER_VERSION = '0.9.9';
+
+/** Whether a server's version (0.9.9, 0.9.9-dev.4, 1.0.0) is at least `minimum`; its own builds of that version count. */
+export function versionAtLeast(version: string, minimum: string): boolean {
+  const parts = (v: string) => (v.match(/^(\d+)\.(\d+)\.(\d+)/)?.slice(1) ?? ['0', '0', '0']).map(Number);
+  const [a, b] = [parts(version), parts(minimum)];
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
+  return true;
+}
+
 /** The image's port, which a scan tries and a typed address without a port tries first. */
 export const DEFAULT_PORT = 8097;
 
