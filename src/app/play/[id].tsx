@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEvent } from 'expo';
 import { useKeepAwake } from 'expo-keep-awake';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as ScreenOrientation from 'expo-screen-orientation';
 import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, type VideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -34,12 +33,6 @@ export default function PlayRoute() {
   const info = $api.useQuery('get', '/api/items/{id}/playback', { params: { path: { id } } }, { staleTime: 0 });
 
   useKeepAwake();
-  useEffect(() => {
-    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
-    return () => {
-      ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
-    };
-  }, []);
 
   return (
     <View style={styles.page}>

@@ -30,7 +30,13 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider value={theme}>
         <StatusBar style="light" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+        {/* Portrait everywhere but the player; each screen says so, so leaving the player always comes back upright. */}
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: colors.background },
+            orientation: 'portrait_up',
+          }}>
           <Stack.Protected guard={!server}>
             <Stack.Screen name="connect" />
           </Stack.Protected>

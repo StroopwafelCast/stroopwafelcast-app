@@ -90,7 +90,7 @@ function Seasons({ item }: { item: ItemDetail }) {
 
 export default function ItemPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const query = $api.useQuery('get', '/api/items/{id}', { params: { path: { id } } });
@@ -121,7 +121,8 @@ export default function ItemPage() {
   return (
     <View style={styles.page}>
       <ScrollView contentContainerStyle={{ paddingBottom: space.xl + insets.bottom }}>
-        <View style={{ width, height: (width * 9) / 16, backgroundColor: colors.card }}>
+        {/* 16:9, but never more than 45 % of the screen's height: the title and Play stay in view. */}
+        <View style={{ width, height: Math.min((width * 9) / 16, height * 0.45), backgroundColor: colors.card }}>
           {backdrop && <Image source={imageSource(backdrop, width)} style={StyleSheet.absoluteFill} contentFit="cover" />}
           <View style={[styles.back, { top: insets.top + space.sm }]}>
             <BackButton />
