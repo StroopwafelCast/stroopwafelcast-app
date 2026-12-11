@@ -1,9 +1,6 @@
 import type { Server } from './session';
 
-/** The first server version with sign-in for apps (POST /api/auth/token). */
-export const MIN_SERVER_VERSION = '0.9.9';
-
-/** Whether a server's version (0.9.9, 0.9.9-dev.4, 1.0.0) is at least `minimum`; its own builds of that version count. */
+/** Whether a version (0.9.9, 0.9.9-dev.4, 1.0.0) is at least `minimum`; its own builds of that version count. */
 export function versionAtLeast(version: string, minimum: string): boolean {
   const parts = (v: string) => (v.match(/^(\d+)\.(\d+)\.(\d+)/)?.slice(1) ?? ['0', '0', '0']).map(Number);
   const [a, b] = [parts(version), parts(minimum)];
@@ -44,7 +41,30 @@ export function subnetHosts(ip: string): string[] {
   return hosts.sort((x, y) => Math.abs(Number(x.split('.')[3]) - own) - Math.abs(Number(y.split('.')[3]) - own));
 }
 
-type Health = { status?: string; version?: string; id?: string };
+type Health = { status?: string; version?: string; id?: string; features?: unknown; minAppVersion?: unknown };
+
+/**
+ * The server a health answer describes, or null when it isn't a StroopwafelCast server's. A server too old to list its
+ * features gets `features: null` (see serverTooOld).
+ */
+export function serverFromHealth(url: string, health: Health): Server | null {
+  if (health.status !== 'ok' || !health.version || !health.id) return null;
+  return {
+    id: health.id,
+    url,
+    version: health.version,
+    features: Array.isArray(health.features) ? health.features.filter((f): f is string => typeof f === 'string') : null,
+    minAppVersion: typeof health.minAppVersion === 'string' ? health.minAppVersion : null,
+  };
+}
+
+/**
+ * Whether a server is older than the app supports: the app works with every server whose health lists its features
+ * (0.9.9 on; the server's docs/api-conventions.md, "Apps and older servers").
+ */
+export function serverTooOld(server: Pick<Server, 'features'>): boolean {
+  return server.features === null;
+}
 
 /** The server at this address, if a StroopwafelCast server answers /api/health there within the time. */
 export async function checkServer(url: string, timeoutMs: number, signal?: AbortSignal): Promise<Server | null> {
@@ -55,9 +75,7 @@ export async function checkServer(url: string, timeoutMs: number, signal?: Abort
   try {
     const response = await fetch(`${url}/api/health`, { signal: controller.signal });
     if (!response.ok) return null;
-    const health = (await response.json()) as Health;
-    if (health.status !== 'ok' || !health.version || !health.id) return null;
-    return { id: health.id, url, version: health.version };
+    return serverFromHealth(url, (await response.json()) as Health);
   } catch {
     return null;
   } finally {
