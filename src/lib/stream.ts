@@ -13,7 +13,24 @@ export function isConverted(method: Method): boolean {
 export function streamPath(
   fileId: string,
   method: Method,
-  { start = 0, session, audio, box }: { start?: number; session: string; audio?: number; box?: { width: number; height: number } },
+  {
+    start = 0,
+    session,
+    audio,
+    box,
+    quality,
+    burn,
+  }: {
+    start?: number;
+    session: string;
+    audio?: number;
+    /** The screen, which an Auto transcode fits into. */
+    box?: { width: number; height: number };
+    /** A size chosen in the player ("720"): the transcode fits into that instead. */
+    quality?: string;
+    /** A picture subtitle's key, drawn into the transcode. */
+    burn?: string | null;
+  },
 ): string {
   if (method === 'direct') return `/api/files/${fileId}/stream`;
   // Built by hand: React Native's URLSearchParams is partial.
@@ -23,7 +40,9 @@ export function streamPath(
   if (method === 'audio') query.push(['aac', 'true']);
   if (method === 'transcode') {
     query.push(['video', 'transcode']);
-    if (box) query.push(['box', `${Math.round(box.width)}x${Math.round(box.height)}`]);
+    if (quality) query.push(['quality', quality]);
+    else if (box) query.push(['box', `${Math.round(box.width)}x${Math.round(box.height)}`]);
+    if (burn) query.push(['burn', burn]);
   }
   const search = query.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
   return `/api/files/${fileId}/remux?${search}`;

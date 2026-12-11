@@ -8,6 +8,30 @@ type Audio = PlaybackInfo['audio'][number];
 /** The ways to play a file on this phone, best first; empty with a reason when none can work. */
 export type Plan = { methods: Method[]; reason?: string };
 
+/** The player's Quality: Auto, or a box the picture is transcoded into. */
+export type Quality = 'auto' | '1440' | '1080' | '720' | '480';
+
+/** The box of each choice (wide films come out less tall). */
+export const QUALITY_BOXES: Record<Exclude<Quality, 'auto'>, [number, number]> = {
+  '1440': [2560, 1440],
+  '1080': [1920, 1080],
+  '720': [1280, 720],
+  '480': [854, 480],
+};
+
+function smallerThanSource(info: Pick<PlaybackInfo, 'video'>, q: Exclude<Quality, 'auto'>) {
+  const [w, h] = QUALITY_BOXES[q];
+  const width = info.video?.width ?? 0;
+  const height = info.video?.height ?? 0;
+  return Math.max(width, height) > w || Math.min(width, height) > h;
+}
+
+/** The sizes smaller than the source (only those mean anything), largest first; none without ffmpeg. */
+export function qualityChoices(info: Pick<PlaybackInfo, 'video' | 'canTranscode'>): Exclude<Quality, 'auto'>[] {
+  if (!info.canTranscode) return [];
+  return (['1440', '1080', '720', '480'] as const).filter((q) => smallerThanSource(info, q));
+}
+
 /** Containers Media3 reads as they are. */
 const CONTAINERS = new Set(['mp4', 'mov', 'mkv', 'webm', 'avi', 'ts']);
 
@@ -111,12 +135,18 @@ export function videoName(v: PlaybackInfo['video']): string {
 export function plannedMethods(
   info: Pick<PlaybackInfo, 'audio' | 'canTranscode' | 'container' | 'video'>,
   caps: MediaCapabilities | null,
-  { audioIndex = null, burn = null }: { audioIndex?: number | null; burn?: string | null } = {},
+  {
+    audioIndex = null,
+    burn = null,
+    quality = 'auto',
+  }: { audioIndex?: number | null; burn?: string | null; quality?: Quality } = {},
 ): Plan {
   if (info.container === 'dvd') return { methods: [], reason: 'DVDs can’t be played in the app yet.' };
   const transcodeOnly = (reason: string): Plan =>
     info.canTranscode ? { methods: ['transcode'] } : { methods: [], reason };
   if (burn != null) return transcodeOnly('These subtitles need transcoding, and the server has no ffmpeg to do it.');
+  if (quality !== 'auto' && smallerThanSource(info, quality))
+    return transcodeOnly('A smaller size needs transcoding, and the server has no ffmpeg to do it.');
 
   const audio = info.audio.find((a) => a.index === audioIndex) ?? info.audio.find((a) => a.isDefault) ?? info.audio[0];
   if (!caps) {

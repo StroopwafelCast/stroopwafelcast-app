@@ -1,6 +1,6 @@
 import type { PlaybackInfo } from '@/api/client';
 import type { MediaCapabilities } from '../../../modules/media-caps';
-import { plannedMethods, videoSupported } from '../plan';
+import { plannedMethods, qualityChoices, videoSupported } from '../plan';
 
 type Info = Pick<PlaybackInfo, 'audio' | 'canTranscode' | 'container' | 'video'>;
 type Audio = PlaybackInfo['audio'][number];
@@ -91,6 +91,11 @@ describe('plannedMethods', () => {
     expect(plannedMethods(info({ container: 'dvd' }), phone).methods).toEqual([]);
   });
 
+  it('transcodes for a size smaller than the source only', () => {
+    expect(plannedMethods(info(), phone, { quality: '720' }).methods).toEqual(['transcode']);
+    expect(plannedMethods(info(), phone, { quality: '1440' }).methods[0]).toBe('direct');
+  });
+
   it('tries everything in turn without capabilities', () => {
     expect(plannedMethods(info({ audio: [audio('ac3')] }), null).methods).toEqual(['direct', 'audio', 'transcode']);
   });
@@ -103,5 +108,13 @@ describe('videoSupported', () => {
     expect(videoSupported(video('h264', { width: 7680, height: 4320 }), phone)).toBe(false);
     expect(videoSupported(video('h264', { width: 1080, height: 1920 }), phone)).toBe(true);
     expect(videoSupported(video('hevc', { dvProfile: 5 }), phone)).toBe(false);
+  });
+});
+
+describe('qualityChoices', () => {
+  it('offers the sizes below the source, and none without ffmpeg', () => {
+    expect(qualityChoices(info())).toEqual(['720', '480']);
+    expect(qualityChoices(info({ video: video('hevc', { width: 3840, height: 1600 }) }))).toEqual(['1440', '1080', '720', '480']);
+    expect(qualityChoices(info({ canTranscode: false }))).toEqual([]);
   });
 });

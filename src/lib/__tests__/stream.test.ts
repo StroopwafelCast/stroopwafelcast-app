@@ -15,4 +15,10 @@ describe('streamPath', () => {
       `/api/files/${file}/remux?session=s1&video=transcode&box=2400x1080`,
     );
   });
+
+  it('asks for a chosen size instead of the screen, and burns in picture subtitles', () => {
+    expect(
+      streamPath(file, 'transcode', { session: 's1', box: { width: 2400, height: 1080 }, quality: '720', burn: 'e4' }),
+    ).toBe(`/api/files/${file}/remux?session=s1&video=transcode&quality=720&burn=e4`);
+  });
 });
