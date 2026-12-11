@@ -1,10 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import Constants from 'expo-constants';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { AppState } from 'react-native';
 
-import { loadSession, useSession } from '@/lib/session';
+import { appTooOld } from '@/lib/features';
+import { loadSession, refreshServer, useSession } from '@/lib/session';
 import { colors } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -22,8 +25,15 @@ export default function RootLayout() {
   const { loaded, server, token } = useSession();
 
   useEffect(() => {
-    loadSession().finally(() => SplashScreen.hideAsync());
+    loadSession()
+      .finally(() => SplashScreen.hideAsync())
+      .then(() => refreshServer());
+    // Back to the front: the server may have been updated meanwhile (what it can do, the app it needs).
+    const sub = AppState.addEventListener('change', (next) => next === 'active' && void refreshServer());
+    return () => sub.remove();
   }, []);
+
+  const oldApp = appTooOld(server, Constants.expoConfig?.version ?? '0');
 
   if (!loaded) return null;
   return (
@@ -40,10 +50,13 @@ export default function RootLayout() {
           <Stack.Protected guard={!server}>
             <Stack.Screen name="connect" />
           </Stack.Protected>
-          <Stack.Protected guard={!!server && !token}>
+          <Stack.Protected guard={!!server && oldApp}>
+            <Stack.Screen name="update-app" />
+          </Stack.Protected>
+          <Stack.Protected guard={!!server && !token && !oldApp}>
             <Stack.Screen name="sign-in" />
           </Stack.Protected>
-          <Stack.Protected guard={!!server && !!token}>
+          <Stack.Protected guard={!!server && !!token && !oldApp}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="items/[id]" />
             <Stack.Screen name="libraries/[id]" />

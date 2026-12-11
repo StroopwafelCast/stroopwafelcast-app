@@ -1,8 +1,21 @@
 import * as SecureStore from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
 
+import { checkServer, serverTooOld } from './discovery';
+
 /** A server the app has used: found again by its id when its address changes (lib/discovery.ts). */
-export type Server = { id: string; url: string; version: string };
+export type Server = {
+  id: string;
+  url: string;
+  version: string;
+  /**
+   * What it can do, from its health (lib/features.ts): null when it doesn't say (too old for the app), missing when
+   * not read yet (stored by an earlier app).
+   */
+  features?: string[] | null;
+  /** The oldest app version it works with, or null for any. */
+  minAppVersion?: string | null;
+};
 
 type State = {
   /** False until the stored servers and token have been read. */
@@ -10,6 +23,8 @@ type State = {
   servers: Server[];
   server: Server | null;
   token: string | null;
+  /** Why the app went back to the server list on its own (the server became too old), for the connect screen. */
+  notice: string | null;
 };
 
 // SecureStore keys: letters, digits, ".", "-" and "_".
@@ -17,7 +32,7 @@ const SERVERS = 'stroopwafelcast.servers';
 const CURRENT = 'stroopwafelcast.server';
 const tokenKey = (serverId: string) => `stroopwafelcast.token.${serverId}`;
 
-let state: State = { loaded: false, servers: [], server: null, token: null };
+let state: State = { loaded: false, servers: [], server: null, token: null, notice: null };
 const listeners = new Set<() => void>();
 
 function set(next: Partial<State>) {
@@ -55,8 +70,33 @@ export async function chooseServer(server: Server) {
   await SecureStore.setItemAsync(SERVERS, JSON.stringify(servers));
   await SecureStore.setItemAsync(CURRENT, server.id);
   const token = await SecureStore.getItemAsync(tokenKey(server.id));
-  set({ servers, server, token });
+  set({ servers, server, token, notice: null });
+  // A saved server chosen from the list may not have been asked just now.
+  void refreshServer();
 }
+
+/**
+ * Reads the server's health again (when the app starts and comes back to the front), so a server that was updated
+ * shows what it can do now. Kept as it was when it doesn't answer or another server answers there.
+ */
+export async function refreshServer() {
+  const current = state.server;
+  if (!current) return;
+  const fresh = await checkServer(current.url, 5000);
+  if (!fresh || fresh.id !== current.id || state.server?.id !== current.id) return;
+  // Saved as it answers now, so the server list shows its version and refuses it when it's too old.
+  const servers = state.servers.map((s) => (s.id === fresh.id ? fresh : s));
+  await SecureStore.setItemAsync(SERVERS, JSON.stringify(servers));
+  if (serverTooOld(fresh)) {
+    set({ servers });
+    await leaveServer();
+    set({ notice: tooOldMessage(fresh) });
+    return;
+  }
+  set({ servers, server: fresh });
+}
+
+export const tooOldMessage = (server: Server) => `This server (${server.version}) is too old for the app. Update it first.`;
 
 /** Back to the server list. */
 export async function leaveServer() {

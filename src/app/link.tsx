@@ -9,6 +9,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { $api, ApiError, fetchClient, unwrap } from '@/api/client';
 import { BackButton } from '@/components/top-bar';
 import { Button, ErrorText, Field, Loading } from '@/components/ui';
+import { hasFeature } from '@/lib/features';
+import { useSession } from '@/lib/session';
 import { codeFromScan, formatCode, normalizeCode } from '@/lib/sign-in-code';
 import { colors, radius, space, text } from '@/theme';
 
@@ -27,6 +29,7 @@ const message = (e: unknown) =>
 export default function Link() {
   const params = useLocalSearchParams<{ code?: string }>();
   const code = normalizeCode(params.code ?? '');
+  const { server } = useSession();
 
   return (
     <SafeAreaView style={styles.page}>
@@ -36,7 +39,12 @@ export default function Link() {
       </View>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          {code ? (
+          {server?.features === undefined ? (
+            // Not read yet (stored by an earlier app): the refresh when the app started is on its way.
+            <Loading />
+          ) : !hasFeature(server, 'sign-in-codes') ? (
+            <ErrorText>This server can&apos;t sign in other devices.</ErrorText>
+          ) : code ? (
             <CodeDetails key={code} code={code} onOther={() => router.setParams({ code: undefined })} />
           ) : (
             <ChooseCode onCode={(chosen) => router.setParams({ code: chosen })} />

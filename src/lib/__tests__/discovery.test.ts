@@ -1,4 +1,4 @@
-import { candidateUrls, subnetHosts, versionAtLeast } from '../discovery';
+import { candidateUrls, serverFromHealth, serverTooOld, subnetHosts, versionAtLeast } from '../discovery';
 
 describe('candidateUrls', () => {
   it('adds http and tries the default port first', () => {
@@ -55,5 +55,49 @@ describe('versionAtLeast', () => {
     expect(versionAtLeast('1.0.0', '0.9.9')).toBe(true);
     expect(versionAtLeast('0.9.8', '0.9.9')).toBe(false);
     expect(versionAtLeast('nonsense', '0.9.9')).toBe(false);
+  });
+});
+
+describe('serverFromHealth', () => {
+  const url = 'http://media.test:8097';
+
+  it('keeps what the server can do and the app it needs', () => {
+    const server = serverFromHealth(url, {
+      status: 'ok',
+      version: '0.9.9',
+      id: 'a1b2',
+      features: ['sign-in-codes', 'later-thing'],
+      minAppVersion: '0.2.0',
+    });
+    expect(server).toEqual({
+      id: 'a1b2',
+      url,
+      version: '0.9.9',
+      features: ['sign-in-codes', 'later-thing'],
+      minAppVersion: '0.2.0',
+    });
+    expect(serverTooOld(server!)).toBe(false);
+  });
+
+  it('marks a server that lists no features as too old', () => {
+    const server = serverFromHealth(url, { status: 'ok', version: '0.9.8', id: 'a1b2' });
+    expect(server?.features).toBeNull();
+    expect(server?.minAppVersion).toBeNull();
+    expect(serverTooOld(server!)).toBe(true);
+  });
+
+  it('is not too old when its features have not been read yet', () => {
+    expect(serverTooOld({ features: undefined })).toBe(false);
+    expect(serverTooOld({ features: [] })).toBe(false);
+  });
+
+  it('keeps only names from the list', () => {
+    expect(serverFromHealth(url, { status: 'ok', version: '1.0.0', id: 'a1b2', features: ['a', 3, null] })?.features)
+      .toEqual(['a']);
+  });
+
+  it('is null for what is not a StroopwafelCast server', () => {
+    expect(serverFromHealth(url, { status: 'down', version: '0.9.9', id: 'a1b2' })).toBeNull();
+    expect(serverFromHealth(url, { status: 'ok', id: 'a1b2' })).toBeNull();
   });
 });

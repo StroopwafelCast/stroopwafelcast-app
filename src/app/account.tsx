@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { $api, fetchClient, type Me } from '@/api/client';
 import { BackButton } from '@/components/top-bar';
 import { Button, Muted } from '@/components/ui';
+import { useFeature } from '@/lib/features';
 import { userImageSource } from '@/lib/images';
 import { leaveServer, signedOut, useSession } from '@/lib/session';
 import { colors, radius, space, text } from '@/theme';
@@ -17,6 +18,7 @@ export default function Account() {
   const { server } = useSession();
   const queryClient = useQueryClient();
   const me = $api.useQuery('get', '/api/auth/me');
+  const signInCodes = useFeature('sign-in-codes');
 
   async function signOut() {
     // Ends the token on the server too; signed out here whatever it answers.
@@ -45,12 +47,14 @@ export default function Account() {
             <Muted>{server?.url.replace(/^https?:\/\//, '')} · {server?.version}</Muted>
           </View>
         </View>
-        <Button
-          title="Sign in another device"
-          variant="secondary"
-          icon={<Ionicons name="qr-code-outline" size={18} color={colors.text} />}
-          onPress={() => router.push('/link')}
-        />
+        {signInCodes && (
+          <Button
+            title="Sign in another device"
+            variant="secondary"
+            icon={<Ionicons name="qr-code-outline" size={18} color={colors.text} />}
+            onPress={() => router.push('/link')}
+          />
+        )}
         <Button title="Sign out" onPress={signOut} />
         <Button title="Change server" variant="secondary" onPress={changeServer} />
         <Muted>StroopwafelCast app {Constants.expoConfig?.version}</Muted>

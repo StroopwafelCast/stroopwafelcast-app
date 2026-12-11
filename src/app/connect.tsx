@@ -4,12 +4,12 @@ import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } f
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, ErrorText, Field, Heading, Muted } from '@/components/ui';
-import { findTyped, MIN_SERVER_VERSION, scan, versionAtLeast } from '@/lib/discovery';
-import { type Server, chooseServer, useSession } from '@/lib/session';
+import { findTyped, scan, serverTooOld } from '@/lib/discovery';
+import { type Server, chooseServer, tooOldMessage, useSession } from '@/lib/session';
 import { colors, radius, space, text } from '@/theme';
 
 export default function Connect() {
-  const { servers: saved } = useSession();
+  const { servers: saved, notice } = useSession();
   const [address, setAddress] = useState('');
   const [found, setFound] = useState<Server[]>([]);
   const [scanning, setScanning] = useState(true);
@@ -33,8 +33,9 @@ export default function Connect() {
     setError(null);
     setBusy(true);
     try {
-      if (!versionAtLeast(server.version, MIN_SERVER_VERSION)) {
-        setError(`This server (${server.version}) is too old for the app. Update it first.`);
+      // A saved server not seen by the scan keeps what it had: chooseServer's refresh tells.
+      if (serverTooOld(server)) {
+        setError(tooOldMessage(server));
         return;
       }
       scanRef.current?.abort();
@@ -95,7 +96,7 @@ export default function Connect() {
               onSubmitEditing={connect}
             />
             <Button title="Connect" onPress={connect} busy={busy} disabled={!address.trim()} />
-            {error && <ErrorText>{error}</ErrorText>}
+            {(error ?? notice) && <ErrorText>{error ?? notice}</ErrorText>}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
