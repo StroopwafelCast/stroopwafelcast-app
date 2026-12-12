@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { fetchClient } from '@/api/client';
+import type { Download } from '@/lib/download-state';
+import { savedDiscUnits } from '@/lib/downloads';
 import { decodePixels, paint } from '@/lib/disc/overlay';
 import { fromStorage, type Rect } from '@/lib/disc/picture-rect';
 import { type DiscUnit, mergeUnits, unitAt } from '@/lib/disc/subtitles';
@@ -27,7 +29,12 @@ export function useDiscUnits({
   angle,
   stream,
   from,
+  local,
+  trackKey,
 }: {
+  /** A download: its saved units of the track `trackKey`, instead of the server's. */
+  local?: Download;
+  trackKey?: string | null;
   fileId: string;
   title: string;
   angle: number;
@@ -36,6 +43,7 @@ export function useDiscUnits({
   from: () => number;
 }): DiscUnits {
   const key = `${fileId}:${title}:${angle}:${stream}`;
+  const saved = useMemo(() => (local && trackKey ? (savedDiscUnits(local, trackKey) ?? NONE) : null), [local, trackKey]);
   const [read, setRead] = useState<DiscUnits & { key: string }>({
     key,
     ...NONE,
@@ -45,7 +53,7 @@ export function useDiscUnits({
     fromRef.current = from;
   });
   useEffect(() => {
-    if (stream == null) return;
+    if (stream == null || local) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let offset = 0;
@@ -81,7 +89,8 @@ export function useDiscUnits({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [fileId, title, angle, stream, key]);
+  }, [fileId, title, angle, stream, key, local]);
+  if (local) return saved ?? NONE;
   return read.key === key ? read : NONE;
 }
 

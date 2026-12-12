@@ -153,7 +153,7 @@ function Player({ info, start, local, online }: { info: PlaybackInfo; start: num
   const disc = info.disc ?? null;
   // Text subtitles the app draws, and picture subtitles when the server can burn them in; a disc's own, drawn here.
   const subtitleTracks = disc
-    ? info.subtitles.filter((t) => t.discStream != null)
+    ? info.subtitles.filter((t) => t.discStream != null && (!local || !!local.subtitles?.[t.key]))
     : local
       ? info.subtitles.filter((t) => t.text && !!local.subtitles?.[t.key])
       : info.subtitles.filter((t) => usable(t) && (t.text || info.canTranscode));
@@ -393,9 +393,13 @@ function Player({ info, start, local, online }: { info: PlaybackInfo; start: num
     angle: attempt.angle,
     stream: disc ? (discSub?.stream ?? null) : null,
     from: () => positionRef.current,
+    local,
+    trackKey: subtitleTracks.find((t) => t.discStream === discSub?.stream)?.key ?? null,
   });
   // Where the picture is on the screen (shown whole), for what's drawn over it.
-  const { videoTrack } = useEvent(player, 'videoTrackChange', { videoTrack: player.videoTrack });
+  // (A file on the phone has no current track, its one track is among those available once it's ready.)
+  const { videoTrack: changed } = useEvent(player, 'videoTrackChange', { videoTrack: player.videoTrack });
+  const videoTrack = changed ?? (status === 'readyToPlay' ? (player.videoTrack ?? player.availableVideoTracks[0]) : null);
   const picture = videoTrack?.size.height
     ? containRect(width, height, videoTrack.size.width / videoTrack.size.height)
     : { x: 0, y: 0, width: 0, height: 0 };
@@ -478,7 +482,8 @@ function Player({ info, start, local, online }: { info: PlaybackInfo; start: num
       ? (subtitleTracks.find((t) => t.discStream === discSub.stream)?.key ?? null)
       : null
     : (subtitle ?? attempt.burn);
-  const angles = disc?.angles ?? 1;
+  // A download has its first angle only.
+  const angles = local ? 1 : (disc?.angles ?? 1);
 
   const sections: Section[] =
     panel === 'subtitles'

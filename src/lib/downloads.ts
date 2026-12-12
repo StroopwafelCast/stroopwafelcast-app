@@ -5,6 +5,7 @@ import { AppState, Linking, PermissionsAndroid, Platform } from 'react-native';
 import { fetchClient, type ImageRef, type PlaybackInfo, type Schemas, serverHeaders, serverUrl } from '@/api/client';
 import { mediaCapabilities } from '../../modules/media-caps';
 import { transfers } from '../../modules/downloads';
+import { mergeUnits } from './disc/subtitles';
 import { downloadPlan } from './download-plan';
 import {
   defaultQuality,
@@ -26,6 +27,7 @@ import {
   secondsLeft,
   upgraded,
 } from './download-state';
+import { hasFeature } from './features';
 import { imagePath } from './images';
 import { playableAudioCodecs } from './plan';
 import { store, stored } from './preferences';
@@ -144,6 +146,46 @@ export function savedImage(d: Download, name: 'image' | 'poster'): string | null
 }
 
 /** A text subtitle's saved WebVTT. */
+/** A DVD's subtitles saved beside its download: the units of one of its streams and the title's palette. */
+export function savedDiscUnits(d: Download, key: string): { units: Schemas['DvdMenuOverlay'][]; palette: string[] } | null {
+  const json = savedSubtitle(d, key);
+  if (json == null) return null;
+  try {
+    return JSON.parse(json) as { units: Schemas['DvdMenuOverlay'][]; palette: string[] };
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the server converts a DVD's film for downloading. */
+const serverDownloadsDiscs = () => hasFeature(session().server, 'dvd-downloads');
+
+/** How long a download waits for the server to read a DVD's subtitles out of the title (it reads the whole title). */
+const DISC_SUBTITLES_MS = 20 * 60_000;
+
+/**
+ * A DVD's subtitles, for the app to draw offline: every unit of one stream (the server reads them out of the title, so
+ * they're asked for until it's done), with the title's palette. Null when they couldn't be read.
+ */
+async function discUnits(fileId: string, title: string, stream: number) {
+  const units: Schemas['DvdMenuOverlay'][] = [];
+  let palette: string[] = [];
+  let offset = 0;
+  for (const until = Date.now() + DISC_SUBTITLES_MS; Date.now() < until; ) {
+    const { data } = await fetchClient
+      .GET('/api/discs/{fileId}/subtitles', { params: { path: { fileId }, query: { title, stream, angle: 1, from: 0, offset } } })
+      .catch(() => ({ data: undefined }));
+    if (data) {
+      units.push(...data.units);
+      palette = [...data.palette];
+      offset = data.next;
+      if (data.complete) return { units: mergeUnits([], units), palette };
+    }
+    await new Promise((r) => setTimeout(r, 5000));
+  }
+  return null;
+}
+
 export function savedSubtitle(d: Download, key: string): string | null {
   const name = d.subtitles?.[key];
   if (!name) return null;
@@ -191,7 +233,7 @@ export function itemChoices(info: PlaybackInfo, sizes: ItemSizes | null | undefi
   const caps = mediaCapabilities();
   const predicted = (q: DownloadQuality) => {
     if (!sizes || sizes.fileId !== info.fileId) return null;
-    const plan = downloadPlan(info, caps, q);
+    const plan = downloadPlan(info, caps, q, { discs: serverDownloadsDiscs() });
     return plan.kind === 'none' ? null : plannedBytes(plan, sizes);
   };
   return { choices: worthChoices(downloadChoices(info), predicted), predicted };
@@ -215,7 +257,7 @@ export function addDownloads(items: ToDownload[], quality: DownloadQuality): str
     if (state.list.some((d) => d.key === key)) continue;
     const { choices, predicted } = itemChoices(info, sizes);
     const q = defaultQuality(quality, choices);
-    const plan = downloadPlan(info, caps, q);
+    const plan = downloadPlan(info, caps, q, { discs: serverDownloadsDiscs() });
     if (plan.kind === 'none') {
       problems.push(`${info.title}: ${plan.reason}`);
       continue;
@@ -525,6 +567,19 @@ async function finish(d: Download) {
     }
     const name = `subtitle-${i}.vtt`;
     if (await saveFrom(`/api/files/${d.fileId}/subtitles/${encodeURIComponent(track.key)}.vtt`, name)) subtitles[track.key] = name;
+  }
+  // A DVD's own subtitles: the app draws them, from their units.
+  const discTitle = info?.disc?.title;
+  for (const track of discTitle ? (info?.subtitles ?? []).filter((t) => t.discStream != null) : []) {
+    const read = await discUnits(d.fileId, discTitle!, track.discStream!);
+    if (!read) continue;
+    const name = `disc-subtitles-${track.discStream}.json`;
+    try {
+      new File(folder, name).writeSync(JSON.stringify(read));
+      subtitles[track.key] = name;
+    } catch {
+      // Not saved: played without them.
+    }
   }
   const segments = await fetchClient
     .GET('/api/files/{id}/segments', { params: { path: { id: d.fileId } } })
