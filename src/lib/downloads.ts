@@ -1,6 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { useSyncExternalStore } from 'react';
-import { AppState, PermissionsAndroid, Platform } from 'react-native';
+import { AppState, Linking, PermissionsAndroid, Platform } from 'react-native';
 
 import { fetchClient, type ImageRef, type PlaybackInfo, type Schemas, serverHeaders, serverUrl } from '@/api/client';
 import { mediaCapabilities } from '../../modules/media-caps';
@@ -255,24 +255,28 @@ export function addDownloads(items: ToDownload[], quality: DownloadQuality): str
   }
   if (added.length) {
     set([...state.list, ...added]);
-    void askForNotifications();
   }
   void tick();
   return problems;
 }
 
+/** Android 13's notification permission, which the downloader's notification needs. */
+const NOTIFICATIONS = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
+
 /**
- * The downloader's notification needs Android 13's permission: asked for with the first download. Refused, downloads
- * still go on (without it).
+ * Whether downloads can show their notification: always before Android 13. Without it they still go on, but the
+ * phone may stop them sooner in the background.
  */
-async function askForNotifications() {
-  if (Platform.OS !== 'android' || Platform.Version < 33 || stored('downloadNotificationsAsked', '') === 'yes') return;
-  store('downloadNotificationsAsked', 'yes');
-  try {
-    await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
-  } catch {
-    // No dialog: downloads go on without the notification.
-  }
+export async function notificationsAllowed(): Promise<boolean> {
+  if (Platform.OS !== 'android' || Platform.Version < 33) return true;
+  return PermissionsAndroid.check(NOTIFICATIONS).catch(() => true);
+}
+
+/** Asks for the permission; once Android no longer asks (refused before), opens the app's settings. */
+export async function allowNotifications(): Promise<boolean> {
+  const answer = await PermissionsAndroid.request(NOTIFICATIONS).catch(() => null);
+  if (answer === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) void Linking.openSettings();
+  return answer === PermissionsAndroid.RESULTS.GRANTED;
 }
 
 /** Pictures to save once a download is done (the item's own, and its series' poster). */
