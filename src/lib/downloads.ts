@@ -272,11 +272,20 @@ export async function notificationsAllowed(): Promise<boolean> {
   return PermissionsAndroid.check(NOTIFICATIONS).catch(() => true);
 }
 
-/** Asks for the permission; once Android no longer asks (refused before), opens the app's settings. */
+/**
+ * Asks for the permission. When Android answers without asking (refused before: some phones, Samsung's among them,
+ * then say no at once) or the request fails, opens the app's notification settings, where the switch is.
+ */
 export async function allowNotifications(): Promise<boolean> {
+  const asked = Date.now();
   const answer = await PermissionsAndroid.request(NOTIFICATIONS).catch(() => null);
-  if (answer === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) void Linking.openSettings();
-  return answer === PermissionsAndroid.RESULTS.GRANTED;
+  if (answer === PermissionsAndroid.RESULTS.GRANTED) return true;
+  // Nobody answers a question this fast: it wasn't shown.
+  if (answer === null || answer === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN || Date.now() - asked < 600)
+    void Linking.sendIntent('android.settings.APP_NOTIFICATION_SETTINGS', [
+      { key: 'android.provider.extra.APP_PACKAGE', value: 'org.stroopwafelcast.app' },
+    ]).catch(() => Linking.openSettings());
+  return false;
 }
 
 /** Each series' poster, asked for once while the app runs. */
