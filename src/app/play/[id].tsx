@@ -48,11 +48,20 @@ export default function PlayRoute() {
   const [source, setSource] = useState(decided);
   if (source === null && decided !== null) setSource(decided);
   const sameVersion = !!local?.version && serverVersion === local.version;
-  // A DVD from the server opens in the disc's page, menu and all (a title of it, an extra, plays here).
-  const toDisc = source === 'server' && !title && !!info.data?.disc;
+  // A DVD opens in the disc's page, menu and all (a title of it, an extra, plays here): from the server, or from a
+  // download with its menus (one without plays its film here).
+  const discFrom = title
+    ? null
+    : source === 'server' && info.data?.disc
+      ? 'server'
+      : source === 'local' && local?.menu
+        ? 'local'
+        : null;
+  const toDisc = discFrom !== null;
   useEffect(() => {
-    if (toDisc) router.replace({ pathname: '/disc/[id]', params: { id, ...(t ? { t } : {}) } });
-  }, [toDisc, id, t]);
+    if (discFrom)
+      router.replace({ pathname: '/disc/[id]', params: { id, ...(t ? { t } : {}), ...(discFrom === 'local' ? { local: '1' } : {}) } });
+  }, [discFrom, id, t]);
 
   useKeepAwake();
 
@@ -61,7 +70,7 @@ export default function PlayRoute() {
       {/* Full screen: the system bars come back for a moment with a swipe from the edge. */}
       <StatusBar hidden />
       <NavigationBar hidden />
-      {source === 'local' && localInfo && local ? (
+      {source === 'local' && localInfo && local && !toDisc ? (
         <Player key={localInfo.itemId} info={localInfo} start={Number(t ?? 0) || 0} local={local} online={sameVersion ? info.data : undefined} />
       ) : source === null || info.isPending || toDisc ? (
         <Loading />

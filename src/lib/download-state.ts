@@ -55,6 +55,10 @@ export type Download = {
   version?: string | null;
   /** The server's file changed (or went) since: a newer version is there. */
   outdated?: boolean;
+  /** A DVD's menus, saved beside its film (the disc's page offline): what they take up. */
+  menu?: { bytes: number } | null;
+  /** A DVD's player state (registers, where to resume) last left on this phone, and whether the server has it. */
+  discState?: { state: string; sent: boolean } | null;
 };
 
 export const ACTIVE: DownloadState[] = ['queued', 'downloading', 'finishing', 'preparing', 'ready'];

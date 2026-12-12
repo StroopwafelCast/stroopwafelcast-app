@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useKeepAwake } from 'expo-keep-awake';
 import { getLocales } from 'expo-localization';
@@ -8,11 +8,21 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { $api, fetchClient, serverHeaders, serverUrl } from '@/api/client';
+import { $api, fetchClient, type PlaybackInfo, serverHeaders, serverUrl } from '@/api/client';
 import { type AssetSource, MenuView } from '@/components/disc/menu-view';
 import { Failure, Player } from '@/components/player/player';
 import { Loading } from '@/components/ui';
 import { buttonsFor, type MenuCell } from '@/lib/disc/overlay';
+import { programOnPhone } from '@/lib/disc/saved';
+import type { Download } from '@/lib/download-state';
+import {
+  finishedDownload,
+  savedDiscAsset,
+  savedDiscCell,
+  savedDiscProgram,
+  savedInfo,
+  saveDiscState,
+} from '@/lib/downloads';
 import { DvdMachine, Menu, type Output, type Program, type Snapshot } from '@/lib/disc/vm';
 
 /** In the intro, titles at least this long are the film itself: not played, the menu is shown instead. */
@@ -35,7 +45,21 @@ function parseSaved(state: string | null | undefined): Saved | null {
 }
 
 const message = (e: unknown, fallback: string) =>
-  e && typeof e === 'object' && 'title' in e && typeof e.title === 'string' ? e.title : fallback;
+  e && typeof e === 'object' && 'title' in e && typeof e.title === 'string'
+    ? e.title
+    : e instanceof Error
+      ? e.message
+      : fallback;
+
+/**
+ * Where the disc's page reads the disc from: the server, or a download with its menus (its main title then plays
+ * from the phone; another title only from the server, when it answers).
+ */
+type DiscSource = {
+  local?: { download: Download; info: PlaybackInfo };
+  /** The server answered: titles that weren't downloaded can come from it. */
+  online: boolean;
+};
 
 /**
  * A DVD played the way a player does, as on the web: its menus here (pictures, music, buttons), its titles in the film
@@ -44,41 +68,101 @@ const message = (e: unknown, fallback: string) =>
  * film at that point (Continue).
  */
 export default function DiscRoute() {
-  const { id, t } = useLocalSearchParams<{ id: string; t?: string }>();
-  const info = $api.useQuery('get', '/api/items/{id}/playback', { params: { path: { id } } });
-  const fileId = info.data?.disc ? info.data.fileId : undefined;
+  // [local]: from the download (the play route decided, as for a film).
+  const { id, t, local: fromPhone } = useLocalSearchParams<{ id: string; t?: string; local?: string }>();
+  const [onPhone] = useState(() => {
+    const download = fromPhone ? finishedDownload(id) : undefined;
+    const saved = download ? savedDiscProgram(download) : null;
+    const info = download ? savedInfo(download) : null;
+    return download && saved && info ? { download, saved, info } : null;
+  });
+  const info = $api.useQuery('get', '/api/items/{id}/playback', { params: { path: { id } } }, { enabled: !onPhone });
+  const fileId = onPhone?.saved.fileId ?? (info.data?.disc ? info.data.fileId : undefined);
   const program = $api.useQuery(
     'get',
     '/api/discs/{fileId}',
     { params: { path: { fileId: fileId ?? '' } } },
-    { enabled: !!fileId, staleTime: 0 },
+    { enabled: !!fileId, staleTime: 0, retry: onPhone ? false : 3 },
   );
   // The state saved on the last visit comes with the program: one cached from before it was saved won't do.
   const fresh = program.isSuccess && program.isFetchedAfterMount;
+  // Offline, the query waits for the network (paused) rather than failing.
+  const unreachable = program.isError || program.fetchStatus === 'paused';
+  const ready: Program | null = onPhone
+    ? fresh || unreachable
+      ? programOnPhone(onPhone.saved, onPhone.download, fresh ? program.data : null)
+      : null
+    : fresh
+      ? program.data
+      : null;
+  const source = useMemo<DiscSource>(
+    () => ({ local: onPhone ? { download: onPhone.download, info: onPhone.info } : undefined, online: fresh }),
+    [onPhone, fresh],
+  );
   useKeepAwake();
 
   return (
     <View style={styles.page}>
       <StatusBar hidden />
       <NavigationBar hidden />
-      {info.isError || program.isError ? (
+      {!onPhone && (info.isError || program.isError) ? (
         <Failure message={message(info.error ?? program.error, 'This disc can’t be played.')} />
-      ) : info.data && !info.data.disc ? (
+      ) : !onPhone && info.data && !info.data.disc ? (
         <Failure message="This film isn’t a disc." />
-      ) : !fresh || !program.data || !fileId ? (
+      ) : !ready || !fileId ? (
         <Loading />
       ) : (
-        <Disc key={fileId} itemId={id} fileId={fileId} program={program.data} startAt={Number(t ?? 0) || 0} />
+        <Disc key={fileId} itemId={id} fileId={fileId} program={ready} source={source} startAt={Number(t ?? 0) || 0} />
       )}
     </View>
   );
 }
 
-function Disc({ itemId, fileId, program, startAt }: { itemId: string; fileId: string; program: Program; startAt: number }) {
+function Disc({
+  itemId,
+  fileId,
+  program,
+  source,
+  startAt,
+}: {
+  itemId: string;
+  fileId: string;
+  program: Program;
+  source: DiscSource;
+  startAt: number;
+}) {
   const queryClient = useQueryClient();
+  const download = source.local?.download;
   const asset: AssetSource = useCallback(
-    (name) => ({ uri: serverUrl(`/api/discs/${fileId}/assets/${encodeURIComponent(name)}`), headers: serverHeaders() }),
-    [fileId],
+    (name) =>
+      download
+        ? { uri: savedDiscAsset(download, name) }
+        : { uri: serverUrl(`/api/discs/${fileId}/assets/${encodeURIComponent(name)}`), headers: serverHeaders() },
+    [fileId, download],
+  );
+  // A menu cell, from the server (prepared there) or as saved with the download.
+  const cellQuery = useCallback(
+    (key: string) =>
+      download
+        ? {
+            queryKey: ['disc-cell-on-phone', download.key, key],
+            queryFn: async (): Promise<MenuCell> => {
+              const cell = savedDiscCell(download, key);
+              if (!cell) throw new Error('Not downloaded.');
+              return cell;
+            },
+          }
+        : {
+            queryKey: ['get', '/api/discs/{fileId}/cells/{key}', { params: { path: { fileId, key } } }],
+            queryFn: async (): Promise<MenuCell> => {
+              const { data, error } = await fetchClient.GET('/api/discs/{fileId}/cells/{key}', {
+                params: { path: { fileId, key } },
+              });
+              if (!data) throw error ?? new Error('This menu couldn’t be prepared.');
+              return data;
+            },
+          },
+    [fileId, download],
   );
   const [saved] = useState(() => parseSaved(program.state));
   const answers = useRef<Record<string, number>>(saved?.answers ?? {});
@@ -111,19 +195,14 @@ function Disc({ itemId, fileId, program, startAt }: { itemId: string; fileId: st
   );
 
   const cellOf = useCallback(
-    (key: string) =>
-      queryClient.fetchQuery(
-        $api.queryOptions('get', '/api/discs/{fileId}/cells/{key}', { params: { path: { fileId, key } } }, { staleTime: Infinity }),
-      ),
-    [queryClient, fileId],
+    (key: string) => queryClient.fetchQuery({ ...cellQuery(key), staleTime: Infinity }),
+    [queryClient, cellQuery],
   );
 
   const save = useCallback(() => {
     const state: Saved = { ...vm.snapshot(), answers: answers.current };
-    void fetchClient
-      .PUT('/api/discs/{fileId}/state', { params: { path: { fileId } }, body: { state: JSON.stringify(state) } })
-      .catch(() => undefined);
-  }, [vm, fileId]);
+    void saveDiscState(itemId, fileId, JSON.stringify(state));
+  }, [vm, itemId, fileId]);
 
   const leave = useCallback(() => {
     void queryClient.invalidateQueries();
@@ -143,8 +222,9 @@ function Disc({ itemId, fileId, program, startAt }: { itemId: string; fileId: st
     if (!vm.rsm && main && program.position > 0) vm.setResume({ vts: main[0], pgcn: main[1], time: program.position });
   }, [vm, saved, main, program.position]);
 
-  // Fetch the main title set's menus meanwhile, so moving between them doesn't wait.
+  // Fetch the main title set's menus meanwhile, so moving between them doesn't wait (a download has them).
   useEffect(() => {
+    if (download) return;
     for (const language of program.titleSets[mainVts - 1]?.menus ?? []) {
       for (const menu of language.pgcs) {
         for (const c of menu.pgc.cells) {
@@ -160,7 +240,7 @@ function Disc({ itemId, fileId, program, startAt }: { itemId: string; fileId: st
         }
       }
     }
-  }, [program, mainVts, cellOf, asset]);
+  }, [program, mainVts, cellOf, asset, download]);
 
   // The intro: run through what plays before the disc's menu, showing only menus that ask something.
   const steps = useRef(0);
@@ -219,12 +299,12 @@ function Disc({ itemId, fileId, program, startAt }: { itemId: string; fileId: st
   const loops = useMemo(() => output.kind === 'menu' && vm.loopsBack(), [output, vm]);
 
   const current = output.kind === 'menu' ? output : null;
-  const cell = $api.useQuery(
-    'get',
-    '/api/discs/{fileId}/cells/{key}',
-    { params: { path: { fileId, key: current?.cell.key ?? '' } } },
-    { enabled: !!current?.cell.key, staleTime: Infinity, retry: 1 },
-  );
+  const cell = useQuery({
+    ...cellQuery(current?.cell.key ?? ''),
+    enabled: !!current?.cell.key,
+    staleTime: Infinity,
+    retry: download ? false : 1,
+  });
 
   if (failure) return <Failure message={failure} onBack={leave} />;
   if (output.kind === 'stop')
@@ -239,12 +319,22 @@ function Disc({ itemId, fileId, program, startAt }: { itemId: string; fileId: st
   if (output.kind === 'title') {
     if (intro) return <Loading />;
     const title = `${output.vts}:${output.pgcn}`;
+    const onPhone = source.local && title === program.mainTitle ? source.local : null;
+    if (source.local && !onPhone && !source.online)
+      return (
+        <Failure
+          message="Not downloaded."
+          onBack={leave}
+          retry={{ label: 'Main menu', onPress: () => show(vm.menu(mainVts, Menu.Root), { endIntro: true }) }}
+        />
+      );
     return (
       <DiscTitle
         key={`${title}:${view.count}`}
         itemId={itemId}
         title={title}
         start={output.start}
+        local={onPhone ?? undefined}
         playing={{
           audio: output.audio === null ? null : output.audio + 1,
           angle: output.angle,
@@ -304,21 +394,30 @@ function Disc({ itemId, fileId, program, startAt }: { itemId: string; fileId: st
   );
 }
 
-/** One of the disc's titles: its playback info, then the film player. */
+/** One of the disc's titles: its playback info, then the film player (the download's, for its main title). */
 function DiscTitle({
   itemId,
   title,
   start,
+  local,
   playing,
   onBack,
 }: {
   itemId: string;
   title: string;
   start: number;
+  /** The main title, downloaded: played from the phone. */
+  local?: { download: Download; info: PlaybackInfo };
   playing: React.ComponentProps<typeof Player>['playing'];
   onBack: () => void;
 }) {
-  const info = $api.useQuery('get', '/api/items/{id}/playback', { params: { path: { id: itemId }, query: { title } } }, { staleTime: 0 });
+  const info = $api.useQuery(
+    'get',
+    '/api/items/{id}/playback',
+    { params: { path: { id: itemId }, query: { title } } },
+    { staleTime: 0, enabled: !local },
+  );
+  if (local) return <Player info={local.info} start={start} local={local.download} playing={playing} />;
   if (info.isError) return <Failure message={message(info.error, 'This title can’t be played.')} onBack={onBack} />;
   if (!info.data) return <Loading />;
   return <Player info={info.data} start={start} playing={playing} />;
