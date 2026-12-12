@@ -24,6 +24,8 @@ import {
   saveDiscState,
 } from '@/lib/downloads';
 import { DvdMachine, Menu, type Output, type Program, type Snapshot } from '@/lib/disc/vm';
+import { hasFeature } from '@/lib/features';
+import { session } from '@/lib/session';
 
 /** In the intro, titles at least this long are the film itself: not played, the menu is shown instead. */
 const FILM = 600;
@@ -60,6 +62,18 @@ type DiscSource = {
   /** The server answered: titles that weren't downloaded can come from it. */
   online: boolean;
 };
+
+/**
+ * A disc menu that couldn't be shown: written to the phone's log and the server's (a server listing `disc-problems`),
+ * so it can be looked into while the film plays instead.
+ */
+function reportProblem(fileId: string, problem: string) {
+  console.warn(`The disc's menu failed, the film plays instead: ${problem}`);
+  if (!hasFeature(session().server, 'disc-problems')) return;
+  void fetchClient
+    .POST('/api/discs/{fileId}/problems', { params: { path: { fileId } }, body: { problem } })
+    .catch(() => undefined);
+}
 
 /**
  * A DVD played the way a player does, as on the web: its menus here (pictures, music, buttons), its titles in the film
@@ -101,11 +115,21 @@ export default function DiscRoute() {
   );
   useKeepAwake();
 
+  // The disc's program couldn't be read from the server: its film plays straight away (no Disc menu), reported.
+  const filmInstead = !onPhone && program.isError && info.data?.disc ? info.data : null;
+  useEffect(() => {
+    if (!filmInstead?.disc) return;
+    reportProblem(filmInstead.fileId, `program: ${message(program.error, 'couldn’t be read')}`);
+    router.replace({ pathname: '/play/[id]', params: { id, title: filmInstead.disc.title, ...(t ? { t } : {}) } });
+  }, [filmInstead, program.error, id, t]);
+
   return (
     <View style={styles.page}>
       <StatusBar hidden />
       <NavigationBar hidden />
-      {!onPhone && (info.isError || program.isError) ? (
+      {filmInstead ? (
+        <Loading />
+      ) : !onPhone && (info.isError || program.isError) ? (
         <Failure message={message(info.error ?? program.error, 'This disc can’t be played.')} />
       ) : !onPhone && info.data && !info.data.disc ? (
         <Failure message="This film isn’t a disc." />
@@ -133,35 +157,33 @@ function Disc({
 }) {
   const queryClient = useQueryClient();
   const download = source.local?.download;
+  // A picture, clip or music file: as saved with the download, else the server's.
   const asset: AssetSource = useCallback(
-    (name) =>
-      download
-        ? { uri: savedDiscAsset(download, name) }
-        : { uri: serverUrl(`/api/discs/${fileId}/assets/${encodeURIComponent(name)}`), headers: serverHeaders() },
+    (name) => {
+      const saved = download ? savedDiscAsset(download, name) : null;
+      return saved
+        ? { uri: saved }
+        : { uri: serverUrl(`/api/discs/${fileId}/assets/${encodeURIComponent(name)}`), headers: serverHeaders() };
+    },
     [fileId, download],
   );
-  // A menu cell, from the server (prepared there) or as saved with the download.
+  // A menu cell: as saved with the download, else from the server (prepared there); one a download hasn't got and
+  // the server can't give is "Not downloaded.".
   const cellQuery = useCallback(
-    (key: string) =>
-      download
-        ? {
-            queryKey: ['disc-cell-on-phone', download.key, key],
-            queryFn: async (): Promise<MenuCell> => {
-              const cell = savedDiscCell(download, key);
-              if (!cell) throw new Error('Not downloaded.');
-              return cell;
-            },
-          }
-        : {
-            queryKey: ['get', '/api/discs/{fileId}/cells/{key}', { params: { path: { fileId, key } } }],
-            queryFn: async (): Promise<MenuCell> => {
-              const { data, error } = await fetchClient.GET('/api/discs/{fileId}/cells/{key}', {
-                params: { path: { fileId, key } },
-              });
-              if (!data) throw error ?? new Error('This menu couldn’t be prepared.');
-              return data;
-            },
-          },
+    (key: string) => ({
+      queryKey: download
+        ? ['disc-cell-on-phone', download.key, key]
+        : ['get', '/api/discs/{fileId}/cells/{key}', { params: { path: { fileId, key } } }],
+      queryFn: async (): Promise<MenuCell> => {
+        const saved = download ? savedDiscCell(download, key) : null;
+        if (saved) return saved;
+        const { data, error } = await fetchClient
+          .GET('/api/discs/{fileId}/cells/{key}', { params: { path: { fileId, key } } })
+          .catch(() => ({ data: undefined, error: undefined }));
+        if (!data) throw download ? new Error('Not downloaded.') : (error ?? new Error('This menu couldn’t be prepared.'));
+        return data;
+      },
+    }),
     [fileId, download],
   );
   const [saved] = useState(() => parseSaved(program.state));
@@ -222,6 +244,26 @@ function Disc({
     if (!vm.rsm && main && program.position > 0) vm.setResume({ vts: main[0], pgcn: main[1], time: program.position });
   }, [vm, saved, main, program.position]);
 
+  /**
+   * The disc's menu couldn't be shown (a menu the server couldn't prepare, one a download hasn't got offline, a disc
+   * that stops in its intro): its film plays instead, from where it was left (a download always has it), and the
+   * problem is logged. Its end then leaves the disc (the menu would fail again); the Disc menu button tries again.
+   */
+  const fellBack = useRef(false);
+  const toFilm = useCallback(
+    (problem: string) => {
+      if (!main) return false;
+      reportProblem(fileId, problem);
+      fellBack.current = true;
+      restore();
+      const rsm = vm.rsm;
+      const at = rsm && rsm.vts === main[0] && rsm.pgcn === main[1] ? rsm.time : program.position;
+      show(vm.playAt(main[0], main[1], at), { endIntro: true });
+      return true;
+    },
+    [fileId, main, restore, vm, program.position, show],
+  );
+
   // Fetch the main title set's menus meanwhile, so moving between them doesn't wait (a download has them).
   useEffect(() => {
     if (download) return;
@@ -265,16 +307,24 @@ function Disc({
         return;
       }
       if (output.kind !== 'menu' || !output.cell.key) {
+        if (output.kind === 'stop' && toFilm('the disc stopped in its intro')) return;
         show(output, { endIntro: true });
         return;
       }
-      const cell = await cellOf(output.cell.key);
+      // A download without this intro menu (offline): passed by, like one that asks nothing.
+      const key = output.cell.key;
+      const cell = await cellOf(key).catch((e: unknown) => {
+        if (download) return null;
+        throw new Error(`menu ${key}: ${message(e, 'couldn’t be prepared')}`);
+      });
       if (run.current !== token) return;
-      if (!cell.highlights.length) {
+      const discMenu = output.vts === mainVts || (output.vts === 0 && isTitleMenu(vm));
+      if (!cell && discMenu && toFilm(`intro: menu ${key} isn’t in the download`)) return;
+      if (!cell?.highlights.length) {
         show(vm.cellEnded());
         return;
       }
-      if (output.vts === mainVts || (output.vts === 0 && isTitleMenu(vm))) {
+      if (discMenu) {
         restore();
         show(vm.current(), { endIntro: true }); // the disc's menu: show it
         return;
@@ -284,8 +334,10 @@ function Disc({
       const button = buttonsFor(cell.highlights[0], true).find((b) => b.number === answer);
       if (button) show(vm.activate(button.number, button.command));
     };
-    advance().catch((e) => setFailure(message(e, 'The disc’s menu couldn’t be prepared.')));
-  }, [intro, output, vm, cellOf, show, restore, mainVts]);
+    advance().catch((e) => {
+      if (!toFilm(`intro: ${message(e, 'failed')}`)) setFailure(message(e, 'The disc’s menu couldn’t be prepared.'));
+    });
+  }, [intro, output, vm, cellOf, show, restore, mainVts, download, toFilm]);
 
   // The disc's navigation timer (SetNVTMR) runs while a title plays: when it's out, the disc jumps where it said.
   const timer = output.kind === 'title' && !intro ? vm.navigationTimer() : 0;
@@ -305,6 +357,12 @@ function Disc({
     staleTime: Infinity,
     retry: download ? false : 1,
   });
+  // A menu that can't be shown (after the intro, which handles its own): the film instead.
+  useEffect(() => {
+    if (intro || output.kind !== 'menu' || !output.cell.key) return;
+    const key = output.cell.key;
+    cellOf(key).catch((e: unknown) => toFilm(`menu ${key}: ${message(e, 'couldn’t be prepared')}`));
+  }, [intro, output, cellOf, toFilm]);
 
   if (failure) return <Failure message={failure} onBack={leave} />;
   if (output.kind === 'stop')
@@ -346,9 +404,12 @@ function Disc({
           },
           onEnded: () => {
             save();
-            show(vm.titleEnded());
+            // The film played instead of a menu that failed: its end leaves the disc.
+            if (fellBack.current) leave();
+            else show(vm.titleEnded());
           },
           onMenu: (position) => {
+            fellBack.current = false;
             show(vm.menuCall(position));
             save();
           },
@@ -363,6 +424,7 @@ function Disc({
     );
   }
 
+  if (cell.isError && main) return <Loading />;
   if (cell.isError) return <Failure message={message(cell.error, 'This menu couldn’t be prepared.')} onBack={leave} />;
   const menuCell: MenuCell | undefined = cell.data;
   if (!menuCell || (intro && !menuCell.highlights.length)) return <Loading />;

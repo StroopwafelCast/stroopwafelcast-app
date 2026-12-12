@@ -51,12 +51,8 @@ function program(state: string | null = null, position = 0): Program {
 }
 
 describe('menuKeys', () => {
-  it('keeps the disc’s menus and the main title set’s, every language, each once', () => {
-    expect(menuKeys(program())).toEqual(['vmgm-1-2', 'vtsm2-1-9', 'vtsm2-10-19', 'vtsm2-20-29']);
-  });
-
-  it('keeps only the disc’s own menus without a main title', () => {
-    expect(menuKeys({ ...program(), mainTitle: null })).toEqual(['vmgm-1-2']);
+  it('keeps the disc’s menus and every title set’s, every language, each once', () => {
+    expect(menuKeys(program())).toEqual(['vmgm-1-2', 'vtsm1-1-9', 'vtsm2-1-9', 'vtsm2-10-19', 'vtsm2-20-29']);
   });
 });
 

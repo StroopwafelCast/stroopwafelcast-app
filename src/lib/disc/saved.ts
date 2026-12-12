@@ -2,12 +2,11 @@ import type { Download } from '../download-state';
 import type { Program } from './vm';
 
 /**
- * The menu cells a DVD's page can show from a download: the disc's own menus (VMG) and the main title set's, in every
- * language, each once.
+ * The menu cells a DVD's page can show from a download: the disc's own menus (VMG) and every title set's (a disc's
+ * intro often passes through menus of title sets other than the film's), in every language, each once.
  */
 export function menuKeys(program: Program): string[] {
-  const vts = Number(program.mainTitle?.split(':')[0] ?? 0);
-  const languages = [...program.vmg.menus, ...(program.titleSets[vts - 1]?.menus ?? [])];
+  const languages = [...program.vmg.menus, ...program.titleSets.flatMap((t) => t.menus)];
   const keys = languages.flatMap((l) => l.pgcs.flatMap((m) => m.pgc.cells.map((c) => c.key)));
   return [...new Set(keys.filter((k): k is string => !!k))];
 }
