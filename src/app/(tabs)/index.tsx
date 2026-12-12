@@ -5,16 +5,20 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { $api } from '@/api/client';
 import { PosterCard, Row, ThumbCard } from '@/components/cards';
 import { TopBar } from '@/components/top-bar';
-import { Failed, Loading } from '@/components/ui';
+import { Failed, Loading, Offline } from '@/components/ui';
+import { useServerReachable } from '@/lib/reachable';
 import { colors, space } from '@/theme';
 
 export default function Home() {
   const home = $api.useQuery('get', '/api/home');
+  const reachable = useServerReachable();
 
   return (
     <SafeAreaView style={styles.page} edges={['top']}>
       <TopBar title="Home" />
-      {home.isPending ? (
+      {!reachable ? (
+        <Offline />
+      ) : home.isPending ? (
         <Loading />
       ) : home.isError ? (
         <Failed error={home.error} onRetry={() => home.refetch()} />
