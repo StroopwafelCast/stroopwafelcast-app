@@ -32,8 +32,11 @@ export function downloadPlan(
   info: Pick<PlaybackInfo, 'audio' | 'canTranscode' | 'container' | 'video'>,
   caps: MediaCapabilities | null,
   quality: DownloadQuality,
+  /** Whether the server converts a DVD's film for downloading (its `dvd-downloads` feature). */
+  { discs = false }: { discs?: boolean } = {},
 ): DownloadPlan {
-  if (info.container === 'dvd') return { kind: 'none', reason: 'DVDs can’t be downloaded.' };
+  // A DVD's film is always transcoded (the player's plan says so): its original is its own size, converted.
+  if (info.container === 'dvd' && !discs) return { kind: 'none', reason: 'The server needs an update to download DVDs.' };
   if (!info.video) return { kind: 'none', reason: 'Only films and episodes with a picture can be downloaded.' };
   const aacTracks = caps ? info.audio.filter((a) => !audioSupported(a, caps)).map((a) => a.index) : [];
   if (quality !== 'original') {

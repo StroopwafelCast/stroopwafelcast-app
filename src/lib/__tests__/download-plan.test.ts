@@ -84,8 +84,24 @@ describe('downloadPlan', () => {
   });
 
   it('says why when it cannot', () => {
-    expect(downloadPlan(info({ container: 'dvd' }), phone, 'original').kind).toBe('none');
+    expect(downloadPlan(info({ container: 'dvd' }), phone, 'original')).toEqual({
+      kind: 'none',
+      reason: 'The server needs an update to download DVDs.',
+    });
     expect(downloadPlan(info({ canTranscode: false }), phone, '720').kind).toBe('none');
     expect(downloadPlan(info({ canTranscode: false, audio: [audio('dts', 1)] }), phone, 'original').kind).toBe('none');
+  });
+});
+
+describe('downloadPlan for a DVD', () => {
+  const disc = info({ container: 'dvd', video: video({ codec: 'mpeg2video', width: 720, height: 576, interlaced: true }), audio: [audio('ac3', 1), audio('dts', 2, false)] });
+
+  it('transcodes its film at its own size, the sound the phone can’t play converted', () => {
+    expect(downloadPlan(disc, phone, 'original', { discs: true })).toEqual({ kind: 'convert', height: 720, aacTracks: [2] });
+    expect(downloadPlan(disc, phone, '480', { discs: true })).toEqual({ kind: 'convert', height: 480, aacTracks: [2] });
+  });
+
+  it('needs ffmpeg on the server', () => {
+    expect(downloadPlan({ ...disc, canTranscode: false }, phone, 'original', { discs: true }).kind).toBe('none');
   });
 });
