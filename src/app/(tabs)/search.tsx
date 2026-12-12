@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -63,11 +63,20 @@ export default function Search() {
   const search = $api.useQuery('get', '/api/search', { params: { query: { q } } }, { enabled: q.length >= 2 });
   const open = (id: string) => router.push(`/items/${id}`);
   const data = search.data;
+  // Opening the tab puts the cursor in the box (tabs stay mounted: autoFocus would only work the first time).
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  useFocusEffect(
+    useCallback(() => {
+      const timer = setTimeout(() => input.current?.focus(), 100);
+      return () => clearTimeout(timer);
+    }, []),
+  );
 
   return (
     <SafeAreaView style={styles.page} edges={['top']}>
       <View style={styles.bar}>
         <TextInput
+          ref={input}
           value={query}
           onChangeText={setQuery}
           placeholder="Search"
