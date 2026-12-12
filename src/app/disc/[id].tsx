@@ -133,35 +133,33 @@ function Disc({
 }) {
   const queryClient = useQueryClient();
   const download = source.local?.download;
+  // A picture, clip or music file: as saved with the download, else the server's.
   const asset: AssetSource = useCallback(
-    (name) =>
-      download
-        ? { uri: savedDiscAsset(download, name) }
-        : { uri: serverUrl(`/api/discs/${fileId}/assets/${encodeURIComponent(name)}`), headers: serverHeaders() },
+    (name) => {
+      const saved = download ? savedDiscAsset(download, name) : null;
+      return saved
+        ? { uri: saved }
+        : { uri: serverUrl(`/api/discs/${fileId}/assets/${encodeURIComponent(name)}`), headers: serverHeaders() };
+    },
     [fileId, download],
   );
-  // A menu cell, from the server (prepared there) or as saved with the download.
+  // A menu cell: as saved with the download, else from the server (prepared there); one a download hasn't got and
+  // the server can't give is "Not downloaded.".
   const cellQuery = useCallback(
-    (key: string) =>
-      download
-        ? {
-            queryKey: ['disc-cell-on-phone', download.key, key],
-            queryFn: async (): Promise<MenuCell> => {
-              const cell = savedDiscCell(download, key);
-              if (!cell) throw new Error('Not downloaded.');
-              return cell;
-            },
-          }
-        : {
-            queryKey: ['get', '/api/discs/{fileId}/cells/{key}', { params: { path: { fileId, key } } }],
-            queryFn: async (): Promise<MenuCell> => {
-              const { data, error } = await fetchClient.GET('/api/discs/{fileId}/cells/{key}', {
-                params: { path: { fileId, key } },
-              });
-              if (!data) throw error ?? new Error('This menu couldn’t be prepared.');
-              return data;
-            },
-          },
+    (key: string) => ({
+      queryKey: download
+        ? ['disc-cell-on-phone', download.key, key]
+        : ['get', '/api/discs/{fileId}/cells/{key}', { params: { path: { fileId, key } } }],
+      queryFn: async (): Promise<MenuCell> => {
+        const saved = download ? savedDiscCell(download, key) : null;
+        if (saved) return saved;
+        const { data, error } = await fetchClient
+          .GET('/api/discs/{fileId}/cells/{key}', { params: { path: { fileId, key } } })
+          .catch(() => ({ data: undefined, error: undefined }));
+        if (!data) throw download ? new Error('Not downloaded.') : (error ?? new Error('This menu couldn’t be prepared.'));
+        return data;
+      },
+    }),
     [fileId, download],
   );
   const [saved] = useState(() => parseSaved(program.state));
@@ -268,9 +266,13 @@ function Disc({
         show(output, { endIntro: true });
         return;
       }
-      const cell = await cellOf(output.cell.key);
+      // A download without this intro menu (offline): passed by, like one that asks nothing.
+      const cell = await cellOf(output.cell.key).catch((e: unknown) => {
+        if (download) return null;
+        throw e;
+      });
       if (run.current !== token) return;
-      if (!cell.highlights.length) {
+      if (!cell?.highlights.length) {
         show(vm.cellEnded());
         return;
       }
@@ -285,7 +287,7 @@ function Disc({
       if (button) show(vm.activate(button.number, button.command));
     };
     advance().catch((e) => setFailure(message(e, 'The disc’s menu couldn’t be prepared.')));
-  }, [intro, output, vm, cellOf, show, restore, mainVts]);
+  }, [intro, output, vm, cellOf, show, restore, mainVts, download]);
 
   // The disc's navigation timer (SetNVTMR) runs while a title plays: when it's out, the disc jumps where it said.
   const timer = output.kind === 'title' && !intro ? vm.navigationTimer() : 0;

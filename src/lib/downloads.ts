@@ -208,9 +208,12 @@ export function savedDiscCell(d: Download, key: string): Schemas['DvdMenuCell'] 
   return /^[\w-]+$/.test(key) ? readJson(new File(discFolder(d), 'cells', `${key}.json`)) : null;
 }
 
-/** A saved menu picture, clip or music file's URI. */
-export function savedDiscAsset(d: Download, name: string): string {
-  return new File(discFolder(d), 'assets', name.replace(/[^\w.-]/g, '_')).uri;
+const discAsset = (d: Download, name: string) => new File(discFolder(d), 'assets', name.replace(/[^\w.-]/g, '_'));
+
+/** A saved menu picture, clip or music file's URI; null for one that wasn't saved. */
+export function savedDiscAsset(d: Download, name: string): string | null {
+  const file = discAsset(d, name);
+  return file.exists ? file.uri : null;
 }
 
 /**
@@ -241,7 +244,7 @@ async function saveDiscMenu(d: Download): Promise<number | null> {
       if (!cell) throw new Error('A menu couldn’t be prepared.');
       for (const name of [cell.picture, cell.audio]) {
         if (!name) continue;
-        const file = new File(savedDiscAsset(d, name));
+        const file = discAsset(d, name);
         if (file.exists) continue;
         await File.downloadFileAsync(serverUrl(`/api/discs/${d.fileId}/assets/${encodeURIComponent(name)}`), file, {
           headers: serverHeaders(),
