@@ -85,6 +85,10 @@ jobs:
             echo "STROOPWAFELCAST_KEY_PASSWORD=$KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
+      - name: Native tests
+        working-directory: android
+        run: ./gradlew :downloads:testDebugUnitTest --no-daemon
+
       - name: Build
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64

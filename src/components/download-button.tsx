@@ -15,7 +15,7 @@ import {
   qualityLabel,
 } from '@/lib/download-quality';
 import { describe, type Download, isActive } from '@/lib/download-state';
-import { addDownloads, downloadsAvailable, removeDownload, retryDownload, useDownload, useDownloads } from '@/lib/downloads';
+import { addDownloads, downloadsAvailable, removeDownload, retryDownload, updateDownload, useDownload, useDownloads } from '@/lib/downloads';
 import { useFeature } from '@/lib/features';
 import { ticksToSeconds } from '@/lib/format';
 import { store, stored } from '@/lib/preferences';
@@ -43,10 +43,19 @@ function showProblems(problems: string[]) {
   if (problems.length) Alert.alert('Not downloaded', problems.slice(0, 5).join('\n'));
 }
 
-/** What a download's existing entry offers: remove it, or retry it when it failed. */
+/** What a download's existing entry offers: remove it, retry it when it failed, update it when the server's is newer. */
 export function manage(d: Download) {
   const remove = { text: d.state === 'done' ? 'Remove' : 'Stop and remove', style: 'destructive' as const, onPress: () => removeDownload(d.key) };
-  const buttons = d.state === 'failed' ? [{ text: 'Retry', onPress: () => retryDownload(d.key) }, remove] : [remove];
+  const update = {
+    text: 'Update',
+    onPress: () => void updateDownload(d.key).then((problem) => problem && Alert.alert('Not updated', problem)),
+  };
+  const buttons =
+    d.state === 'failed'
+      ? [{ text: 'Retry', onPress: () => retryDownload(d.key) }, remove]
+      : d.state === 'done' && d.outdated
+        ? [update, remove]
+        : [remove];
   Alert.alert(d.title, describe(d), [...buttons, { text: 'Cancel', style: 'cancel' }]);
 }
 
@@ -88,11 +97,12 @@ export function ItemDownload({ item }: { item: ItemDetail }) {
   if (download) {
     const done = download.state === 'done';
     const failed = download.state === 'failed';
+    const outdated = done && !!download.outdated;
     return (
       <Toggle
-        icon={done ? 'checkmark-done-circle' : failed ? 'alert-circle-outline' : 'arrow-down-circle-outline'}
-        color={done ? colors.accent : failed ? colors.danger : colors.text}
-        label={done ? 'Downloaded' : failed ? 'Failed' : progressLabel(download)}
+        icon={outdated ? 'refresh-circle-outline' : done ? 'checkmark-done-circle' : failed ? 'alert-circle-outline' : 'arrow-down-circle-outline'}
+        color={outdated ? colors.text : done ? colors.accent : failed ? colors.danger : colors.text}
+        label={outdated ? 'Update' : done ? 'Downloaded' : failed ? 'Failed' : progressLabel(download)}
         onPress={() => manage(download)}
       />
     );
@@ -119,8 +129,7 @@ export function ItemDownload({ item }: { item: ItemDetail }) {
 
 /** "34%" while it moves. */
 function progressLabel(d: Download): string {
-  if (d.state === 'downloading' && !d.waiting) return `${Math.floor(d.progress * 100)}%`;
-  if (d.state === 'preparing' && !d.waiting) return `${Math.floor(d.progress * 100)}%`;
+  if (d.state === 'downloading' && (!d.waiting || (d.waiting === 'server' && d.progress > 0))) return `${Math.floor(d.progress * 100)}%`;
   return 'Waiting';
 }
 

@@ -20,6 +20,12 @@ on a phone that allows apps from unknown sources.
 - **The pictures:** `art/render.mjs` draws the icons in `assets/images/` from `art/mark.svg`, a copy of the server
   repo's `web/src/assets/stroopwafelcast-mark.svg`. When the logo changes, copy it again, then
   `cd art && npm ci && npm run render`, and commit the PNGs.
+- **Downloads** (`src/lib/downloads.ts`, `modules/downloads`): the app's own downloader in Kotlin, in a user-initiated
+  data transfer job (Android 14 and later) or a WorkManager worker (before that). A server conversion is fetched while
+  ffmpeg writes it, with one progress bar (the film on the phone); the phone leaves a gap after the file's header and
+  writes the seek index into it at the end (`Mp4Walker`, tested with `./gradlew :downloads:testDebugUnitTest` in
+  `android/`, as CI does). Each download keeps its file's version: one that matches the server's plays instead of
+  streaming, an outdated one can be updated. The server's side: its `docs/downloads.md`.
 
 ## Roadmap
 
@@ -40,7 +46,8 @@ What works now, and what's planned, roughly in order.
 - [ ] A first release: versioned APKs on GitHub's releases page
 - [ ] Background play and picture-in-picture
 - [x] Downloads, to watch without a connection: a film, an episode, a season or a series, at a quality picked each
-  time and remembered as a ceiling (Wi-Fi only unless allowed)
+  time and remembered as a ceiling (Wi-Fi only unless allowed), fetched while the server converts them, and updated
+  when the server's file changes
 - [ ] iPhone
 - [ ] Tablets
 - [ ] The Play Store
