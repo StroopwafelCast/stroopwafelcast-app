@@ -1,6 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { useSyncExternalStore } from 'react';
-import { AppState, PermissionsAndroid, Platform } from 'react-native';
+import { AppState, Linking, PermissionsAndroid, Platform } from 'react-native';
 
 import { fetchClient, type ImageRef, type PlaybackInfo, type Schemas, serverHeaders, serverUrl } from '@/api/client';
 import { mediaCapabilities } from '../../modules/media-caps';
@@ -197,7 +197,7 @@ export function itemChoices(info: PlaybackInfo, sizes: ItemSizes | null | undefi
   return { choices: worthChoices(downloadChoices(info), predicted), predicted };
 }
 
-export type ToDownload = { info: PlaybackInfo; image?: ImageRef | null; sizes?: ItemSizes | null };
+export type ToDownload = { info: PlaybackInfo; sizes?: ItemSizes | null };
 
 /**
  * Queues items at a quality: each at the choice the quality starts it on (the original when it's smaller, see
@@ -210,7 +210,7 @@ export function addDownloads(items: ToDownload[], quality: DownloadQuality): str
   const caps = mediaCapabilities();
   const problems: string[] = [];
   const added: Download[] = [];
-  for (const { info, image, sizes } of items) {
+  for (const { info, sizes } of items) {
     const key = `${server.id}:${info.itemId}`;
     if (state.list.some((d) => d.key === key)) continue;
     const { choices, predicted } = itemChoices(info, sizes);
@@ -250,33 +250,46 @@ export function addDownloads(items: ToDownload[], quality: DownloadQuality): str
       problems.push(`${info.title}: there’s no room on this phone.`);
       continue;
     }
-    pictures.set(key, { image: image ?? (info.kind === 'Episode' ? null : info.poster), poster: info.kind === 'Episode' ? info.poster : null });
     added.push(d);
   }
   if (added.length) {
     set([...state.list, ...added]);
-    void askForNotifications();
+    for (const d of added) void savePictures(d);
   }
   void tick();
   return problems;
 }
 
+/** Android 13's notification permission, which the downloader's notification needs. */
+const NOTIFICATIONS = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
+
 /**
- * The downloader's notification needs Android 13's permission: asked for with the first download. Refused, downloads
- * still go on (without it).
+ * Whether downloads can show their notification: always before Android 13. Without it they still go on, but the
+ * phone may stop them sooner in the background.
  */
-async function askForNotifications() {
-  if (Platform.OS !== 'android' || Platform.Version < 33 || stored('downloadNotificationsAsked', '') === 'yes') return;
-  store('downloadNotificationsAsked', 'yes');
-  try {
-    await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
-  } catch {
-    // No dialog: downloads go on without the notification.
-  }
+export async function notificationsAllowed(): Promise<boolean> {
+  if (Platform.OS !== 'android' || Platform.Version < 33) return true;
+  return PermissionsAndroid.check(NOTIFICATIONS).catch(() => true);
 }
 
-/** Pictures to save once a download is done (the item's own, and its series' poster). */
-const pictures = new Map<string, { image: ImageRef | null | undefined; poster: ImageRef | null | undefined }>();
+/**
+ * Asks for the permission. When Android answers without asking (refused before: some phones, Samsung's among them,
+ * then say no at once) or the request fails, opens the app's notification settings, where the switch is.
+ */
+export async function allowNotifications(): Promise<boolean> {
+  const asked = Date.now();
+  const answer = await PermissionsAndroid.request(NOTIFICATIONS).catch(() => null);
+  if (answer === PermissionsAndroid.RESULTS.GRANTED) return true;
+  // Nobody answers a question this fast: it wasn't shown.
+  if (answer === null || answer === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN || Date.now() - asked < 600)
+    void Linking.sendIntent('android.settings.APP_NOTIFICATION_SETTINGS', [
+      { key: 'android.provider.extra.APP_PACKAGE', value: 'org.stroopwafelcast.app' },
+    ]).catch(() => Linking.openSettings());
+  return false;
+}
+
+/** Each series' poster, asked for once while the app runs. */
+const seriesPosters = new Map<string, Promise<ImageRef | null | undefined>>();
 
 /** Removes a download: stops it here and on the server, and deletes what it saved. */
 export function removeDownload(key: string) {
@@ -312,9 +325,8 @@ export async function updateDownload(key: string): Promise<string | null> {
     .catch(() => ({ data: undefined }));
   if (!data) return 'The server can’t be reached.';
   const sizes = (await downloadSizes([d.itemId]))?.get(d.itemId);
-  const image = pictures.get(key)?.image;
   removeDownload(key);
-  return addDownloads([{ info: data, image, sizes }], d.quality)[0] ?? null;
+  return addDownloads([{ info: data, sizes }], d.quality)[0] ?? null;
 }
 
 /**
@@ -354,6 +366,9 @@ const samples = new Map<string, Sample[]>();
 let running = false;
 let timer: ReturnType<typeof setInterval> | undefined;
 
+/** Downloads whose pictures were looked at since the app started. */
+const picturesChecked = new Set<string>();
+
 /** Moves every download of the server in use one step along. */
 async function tick() {
   if (running || !transfers) return;
@@ -363,6 +378,12 @@ async function tick() {
   try {
     const mine = () => state.list.filter((d) => d.serverId === server.id);
     await sendPositions(mine());
+    // Pictures missing since an earlier start (a restart lost what to save, or there was no connection): once a start.
+    for (const d of mine().filter((x) => !picturesChecked.has(x.key))) {
+      picturesChecked.add(d.key);
+      dropStillAsPoster(d);
+      if (!savedImage(d, 'image') || (d.seriesId && !savedImage(d, 'poster'))) void savePictures(d);
+    }
     for (const d of mine().filter((x) => x.state === 'queued')) await begin(d);
     const moving = mine().filter((x) => x.state === 'downloading');
     if (moving.length) {
@@ -437,21 +458,60 @@ function transfer(d: Download, path: string) {
 }
 
 /** The video is in place: save the extras, and let the server drop its copy. */
+/** Saves a file from the server into a download's folder; false when it couldn't. */
+async function saveInto(d: Download, serverPath: string, name: string): Promise<boolean> {
+  try {
+    const file = new File(folderOf(d), name);
+    if (file.exists) file.delete();
+    await File.downloadFileAsync(serverUrl(serverPath), file, { headers: serverHeaders() });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** An earlier app saved an episode's still as its series' poster too (the same file twice): that one goes. */
+function dropStillAsPoster(d: Download) {
+  if (!d.seriesId) return;
+  try {
+    const image = new File(folderOf(d), 'image.jpg');
+    const poster = new File(folderOf(d), 'poster.jpg');
+    if (image.exists && poster.exists && image.size === poster.size) poster.delete();
+  } catch {
+    // Left as it is.
+  }
+}
+
+/**
+ * Saves a download's pictures as soon as it's added, so the list shows them while it downloads: its own (the playback
+ * info's poster: a film's poster, an episode's still) and, for an episode, its series' poster. Tried again when it
+ * finishes, and once each start, when they couldn't be (no connection).
+ */
+async function savePictures(d: Download) {
+  const info = savedInfo(d);
+  if (info?.poster && !savedImage(d, 'image') && (await saveInto(d, imagePath(info.poster, 342), 'image.jpg'))) set([...state.list]);
+  const seriesId = d.seriesId;
+  if (!seriesId || savedImage(d, 'poster')) return;
+  if (!seriesPosters.has(seriesId))
+    seriesPosters.set(
+      seriesId,
+      fetchClient
+        .GET('/api/items/{id}', { params: { path: { id: seriesId } } })
+        .then((r) => r.data?.primary)
+        .catch(() => undefined),
+    );
+  const poster = await seriesPosters.get(seriesId);
+  // No answer (no connection): asked again next time.
+  if (poster === undefined) seriesPosters.delete(seriesId);
+  if (poster && (await saveInto(d, imagePath(poster, 342), 'poster.jpg'))) set([...state.list]);
+}
+
 async function finish(d: Download) {
   if (!transfers) return;
   const folder = folderOf(d);
   const info = savedInfo(d);
   const subtitles: Record<string, string> = {};
-  const saveFrom = async (serverPath: string, name: string) => {
-    try {
-      const file = new File(folder, name);
-      if (file.exists) file.delete();
-      await File.downloadFileAsync(serverUrl(serverPath), file, { headers: serverHeaders() });
-      return true;
-    } catch {
-      return false;
-    }
-  };
+  const saveFrom = (serverPath: string, name: string) => saveInto(d, serverPath, name);
   // Text subtitles (an embedded one is extracted by the server first: asked for until it's complete).
   for (const [i, track] of (info?.subtitles ?? []).filter((t) => t.text && t.discStream == null).entries()) {
     if (!track.external) {
@@ -470,13 +530,7 @@ async function finish(d: Download) {
     .GET('/api/files/{id}/segments', { params: { path: { id: d.fileId } } })
     .catch(() => undefined);
   if (segments?.data) new File(folder, 'segments.json').writeSync(JSON.stringify(segments.data));
-  const wanted = pictures.get(d.key) ?? {
-    image: info?.kind === 'Episode' ? null : info?.poster,
-    poster: info?.kind === 'Episode' ? info?.poster : null,
-  };
-  if (wanted.image) await saveFrom(imagePath(wanted.image, 342), 'image.jpg');
-  if (wanted.poster) await saveFrom(imagePath(wanted.poster, 342), 'poster.jpg');
-  pictures.delete(d.key);
+  await savePictures(d);
   if (d.job) await fetchClient.DELETE('/api/downloads/{download}', { params: { path: { download: d.job } } }).catch(() => undefined);
   try {
     transfers.forget(d.key);
@@ -531,7 +585,8 @@ export function startDownloads() {
   if (!transfers || timer) return;
   transfers.setAllowMetered(mobileDataAllowed());
   timer = setInterval(() => {
-    if (AppState.currentState === 'active' && state.list.some((d) => isActive(d) || d.position)) void tick();
+    // Also until each download's pictures were looked at (the first tick may come before the sign-in is read).
+    if (AppState.currentState === 'active' && state.list.some((d) => isActive(d) || d.position || !picturesChecked.has(d.key))) void tick();
   }, 1000);
   AppState.addEventListener('change', (next) => next === 'active' && void tick());
   void tick();

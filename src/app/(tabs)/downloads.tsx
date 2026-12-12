@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Paths } from 'expo-file-system';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { manage } from '@/components/download-button';
@@ -9,7 +10,7 @@ import { TopBar } from '@/components/top-bar';
 import { Muted, ProgressBar } from '@/components/ui';
 import { formatBytes } from '@/lib/download-quality';
 import { describe, type Download, episodeOrder, isActive } from '@/lib/download-state';
-import { savedImage, useDownloads } from '@/lib/downloads';
+import { removeDownload, savedImage, useDownloads } from '@/lib/downloads';
 import { episodeLabel } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { colors, radius, space, text } from '@/theme';
@@ -33,6 +34,28 @@ function sections(list: Download[]): Section[] {
   return out;
 }
 
+/**
+ * A series' downloads at once: stops the ones under way (keeping what's done), or removes them all. "4 episodes · 2
+ * downloading" says what's there.
+ */
+function manageSeries(title: string, episodes: Download[]) {
+  const unfinished = episodes.filter((d) => d.state !== 'done');
+  const removeAll = (list: Download[]) => () => list.forEach((d) => removeDownload(d.key));
+  const buttons = [
+    ...(unfinished.length && unfinished.length < episodes.length
+      ? [{ text: 'Stop the rest', style: 'destructive' as const, onPress: removeAll(unfinished) }]
+      : []),
+    {
+      text: unfinished.length ? 'Stop and remove all' : 'Remove all',
+      style: 'destructive' as const,
+      onPress: removeAll(episodes),
+    },
+    { text: 'Cancel', style: 'cancel' as const },
+  ];
+  const count = `${episodes.length} ${episodes.length === 1 ? 'episode' : 'episodes'}`;
+  Alert.alert(title, unfinished.length ? `${count} · ${unfinished.length} not done` : count, buttons);
+}
+
 function play(d: Download) {
   router.push(`/play/${d.itemId}?t=${Math.floor(d.resumeAt ?? 0)}`);
 }
@@ -48,7 +71,7 @@ function DownloadRow({ d }: { d: Download }) {
         style={({ pressed }) => [styles.main, pressed && { opacity: 0.7 }]}
         accessibilityRole="button">
         <View style={[styles.image, d.seriesId ? styles.still : styles.poster]}>
-          {image && <Image source={{ uri: image }} style={StyleSheet.absoluteFill} contentFit="cover" />}
+          {image && <Image source={{ uri: image }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="none" />}
           {done && (
             <View style={styles.playMark}>
               <Ionicons name="play" size={14} color={colors.text} />
@@ -77,6 +100,7 @@ export default function Downloads() {
   const list = useDownloads().filter((d) => d.serverId === server?.id);
   const used = list.filter((d) => d.state === 'done').reduce((sum, d) => sum + (d.total ?? d.bytes ?? 0), 0);
   const free = transfers?.freeSpace() ?? null;
+  const total = diskSpace();
 
   return (
     <SafeAreaView style={styles.page} edges={['top']}>
@@ -92,18 +116,30 @@ export default function Downloads() {
           keyExtractor={(d) => d.key}
           contentContainerStyle={styles.list}
           stickySectionHeadersEnabled={false}
-          ListHeaderComponent={
-            <Muted>{[used ? `${formatBytes(used)} used` : null, free != null ? `${formatBytes(free)} free` : null].filter(Boolean).join(' · ')}</Muted>
-          }
+          ListHeaderComponent={<Storage free={free} total={total} downloads={used} />}
           renderSectionHeader={({ section }) =>
             section.title ? (
               <View style={styles.series}>
                 <View style={styles.seriesPoster}>
-                  {section.poster && <Image source={{ uri: section.poster }} style={StyleSheet.absoluteFill} contentFit="cover" />}
+                  {section.poster && (
+                    // Saved files aren't cached: one saved again under its name (a corrected poster) shows as it is now.
+                    <Image source={{ uri: section.poster }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="none" />
+                  )}
                 </View>
                 <Text style={styles.seriesTitle} numberOfLines={2}>
                   {section.title}
                 </Text>
+                <Pressable
+                  onPress={() => manageSeries(section.title!, section.data)}
+                  hitSlop={4}
+                  style={styles.more}
+                  accessibilityLabel={section.data.some((d) => d.state !== 'done') ? 'Stop' : 'Remove'}>
+                  <Ionicons
+                    name={section.data.some((d) => d.state !== 'done') ? 'close' : 'trash-outline'}
+                    size={20}
+                    color={colors.textMuted}
+                  />
+                </Pressable>
               </View>
             ) : null
           }
@@ -114,7 +150,42 @@ export default function Downloads() {
   );
 }
 
+/** The phone's storage, or null when it doesn't say. */
+function diskSpace(): number | null {
+  try {
+    return Paths.totalDiskSpace || null;
+  } catch {
+    return null;
+  }
+}
+
+/** "232 of 256 GB free · 4.2 GB downloaded", over a bar of the space in use (the downloads' share in the accent). */
+function Storage({ free, total, downloads }: { free: number | null; total: number | null; downloads: number }) {
+  const line = [
+    free != null ? (total ? `${formatBytes(free)} of ${formatBytes(total)} free` : `${formatBytes(free)} free`) : null,
+    downloads ? `${formatBytes(downloads)} downloaded` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const share = (bytes: number) => `${Math.min(100, Math.max(0, (bytes / (total ?? 1)) * 100))}%` as const;
+  return (
+    <View style={styles.storage}>
+      <Muted>{line}</Muted>
+      {free != null && !!total && (
+        <View style={styles.disk}>
+          <View style={[styles.diskOther, { width: share(total - free - downloads) }]} />
+          <View style={[styles.diskDownloads, { width: share(downloads) }]} />
+        </View>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  storage: { gap: space.sm },
+  disk: { height: 6, borderRadius: 3, backgroundColor: colors.muted, flexDirection: 'row', overflow: 'hidden' },
+  diskOther: { backgroundColor: colors.textMuted },
+  diskDownloads: { backgroundColor: colors.accent },
   page: { flex: 1, backgroundColor: colors.background },
   list: { paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.md },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.sm },

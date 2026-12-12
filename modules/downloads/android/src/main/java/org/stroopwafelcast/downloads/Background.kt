@@ -10,7 +10,9 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
@@ -77,9 +79,9 @@ object Background {
   /** "Title", "45% · 2 of 5", with a bar; without a transfer, "Downloading". */
   fun notification(context: Context, t: Transfer?, place: Int = 0, count: Int = 0): Notification {
     channel(context)
-    val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-      PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-    }
+    // A tap opens the app's Downloads tab (its link, which the app's router handles; the app is singleTask).
+    val downloads = Intent(Intent.ACTION_VIEW, Uri.parse("stroopwafelcast://downloads")).setPackage(context.packageName)
+    val open = PendingIntent.getActivity(context, 0, downloads, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     val fraction = when {
       t == null -> null
       t.growing && t.duration > 0 -> (t.seconds / t.duration).coerceIn(0.0, 1.0)

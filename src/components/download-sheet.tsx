@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { AppState, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Muted } from '@/components/ui';
 import type { DownloadQuality } from '@/lib/download-quality';
 import { formatBytes } from '@/lib/download-quality';
+import { allowNotifications, notificationsAllowed } from '@/lib/downloads';
 import { colors, controlHeight, radius, space, text } from '@/theme';
 
 /** A choice and its size: exact (the file as it is), about (the server's prediction) or up to (the bitrate cap). */
@@ -36,6 +37,7 @@ export function DownloadSheet({
 }) {
   const insets = useSafeAreaInsets();
   const [picked, setPicked] = useState(initial);
+  const notifications = useNotificationsAllowed();
   return (
     <Modal transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" />
@@ -67,13 +69,35 @@ export function DownloadSheet({
           icon={<Ionicons name="download-outline" size={16} color={colors.primaryText} />}
           onPress={() => onDownload(picked)}
         />
+        {notifications.allowed === false && (
+          <Pressable onPress={notifications.allow} hitSlop={8} accessibilityRole="button">
+            <Text style={styles.hint}>Allow notifications to keep downloads going in the background</Text>
+          </Pressable>
+        )}
       </View>
     </Modal>
   );
 }
 
+/** Whether downloads may show their notification (checked again on coming back from the settings), and asking. */
+function useNotificationsAllowed() {
+  const [allowed, setAllowed] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    const check = () => void notificationsAllowed().then((ok) => live && setAllowed(ok));
+    check();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && check());
+    return () => {
+      live = false;
+      sub.remove();
+    };
+  }, []);
+  return { allowed, allow: () => void allowNotifications().then(setAllowed) };
+}
+
 const styles = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
+  hint: { color: colors.accent, fontSize: text.small, textAlign: 'center' },
   sheet: {
     backgroundColor: colors.card,
     borderTopLeftRadius: radius * 2,
