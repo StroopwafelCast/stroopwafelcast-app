@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { fetchClient, type ImageRef, type ItemDetail, type ItemSummary, type PlaybackInfo } from '@/api/client';
+import { fetchClient, type ItemDetail, type ItemSummary, type PlaybackInfo } from '@/api/client';
 import { DownloadSheet, type QualityOption } from '@/components/download-sheet';
 import {
   ALL_DOWNLOAD_QUALITIES,
@@ -141,7 +141,7 @@ export function ItemDownload({ item }: { item: ItemDetail }) {
           onDownload={(q) => {
             rememberPick(q, sheet.initial);
             setSheet(null);
-            showProblems(addDownloads([{ info: sheet.info, image: item.primary, sizes: sheet.sizes }], q));
+            showProblems(addDownloads([{ info: sheet.info, sizes: sheet.sizes }], q));
           }}
         />
       )}
@@ -199,11 +199,11 @@ export function GroupDownload({ title, episodes, label }: { title: string; episo
   async function add(q: DownloadQuality) {
     rememberPick(q, initial);
     setAdding(true);
-    const items: { info: PlaybackInfo; image?: ImageRef | null; sizes?: ItemSizes | null }[] = [];
+    const items: { info: PlaybackInfo; sizes?: ItemSizes | null }[] = [];
     const problems: string[] = [];
     for (const e of missing) {
       const info = await playbackOf(e.id);
-      if (info) items.push({ info, image: e.primary, sizes: sheet?.sizes?.get(e.id) });
+      if (info) items.push({ info, sizes: sheet?.sizes?.get(e.id) });
       else problems.push(`${e.title}: the server didn’t answer.`);
     }
     problems.push(...addDownloads(items, q));
