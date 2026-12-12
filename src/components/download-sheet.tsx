@@ -8,7 +8,10 @@ import type { DownloadQuality } from '@/lib/download-quality';
 import { formatBytes } from '@/lib/download-quality';
 import { colors, controlHeight, radius, space, text } from '@/theme';
 
-export type QualityOption = { quality: DownloadQuality; label: string; bytes: number | null };
+/** A choice and its size: exact (the file as it is), about (the server's prediction) or up to (the bitrate cap). */
+export type QualityOption = { quality: DownloadQuality; label: string; bytes: number | null; size: 'exact' | 'about' | 'upTo' };
+
+const PREFIX = { exact: '', about: 'about ', upTo: 'up to ' } as const;
 
 /**
  * Picks the quality of a download (an item, a season, a series): the choices, the one to start on selected, and
@@ -53,7 +56,7 @@ export function DownloadSheet({
                 style={({ pressed }) => [styles.option, pressed && { opacity: 0.7 }]}>
                 <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={20} color={on ? colors.accent : colors.textMuted} />
                 <Text style={styles.label}>{o.label}</Text>
-                {o.bytes != null && <Text style={styles.size}>{o.quality === 'original' ? '' : 'up to '}{formatBytes(o.bytes)}</Text>}
+                {o.bytes != null && <Text style={styles.size}>{PREFIX[o.size]}{formatBytes(o.bytes)}</Text>}
               </Pressable>
             );
           })}

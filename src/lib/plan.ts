@@ -88,6 +88,11 @@ export function videoSupported(v: Video, caps: MediaCapabilities): boolean {
 }
 
 /** Whether this phone decodes the sound as it is (PCM always). */
+/** The audio codecs (ffprobe names) this phone plays, for the server's download sizes. */
+export function playableAudioCodecs(caps: MediaCapabilities): string[] {
+  return Object.keys(AUDIO_MIME).filter((codec) => caps.audio.includes(AUDIO_MIME[codec]));
+}
+
 export function audioSupported(a: Audio, caps: MediaCapabilities): boolean {
   if (a.codec.startsWith('pcm_')) return true;
   const mime = AUDIO_MIME[a.codec];

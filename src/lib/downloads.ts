@@ -6,7 +6,15 @@ import { fetchClient, type ImageRef, type PlaybackInfo, type Schemas, serverHead
 import { mediaCapabilities } from '../../modules/media-caps';
 import { transfers } from '../../modules/downloads';
 import { downloadPlan } from './download-plan';
-import { defaultQuality, downloadChoices, type DownloadQuality, estimatedBytes } from './download-quality';
+import {
+  defaultQuality,
+  downloadChoices,
+  type DownloadQuality,
+  estimatedBytes,
+  type ItemSizes,
+  plannedBytes,
+  worthChoices,
+} from './download-quality';
 import {
   afterJob,
   afterTransfer,
@@ -19,6 +27,7 @@ import {
   upgraded,
 } from './download-state';
 import { imagePath } from './images';
+import { playableAudioCodecs } from './plan';
 import { store, stored } from './preferences';
 import { session } from './session';
 import { secondsToTicks } from './format';
@@ -158,7 +167,37 @@ export function setMobileData(on: boolean) {
 
 // ---- Adding and removing -----------------------------------------------------------------------
 
-export type ToDownload = { info: PlaybackInfo; image?: ImageRef | null };
+/** What the server predicts each item's download comes to, by item id; null when it doesn't say (an older server). */
+export async function downloadSizes(itemIds: string[]): Promise<Map<string, ItemSizes> | null> {
+  const caps = mediaCapabilities();
+  const sizes = new Map<string, ItemSizes>();
+  for (let i = 0; i < itemIds.length; i += 1000) {
+    const { data } = await fetchClient
+      .POST('/api/downloads/sizes', {
+        body: { itemIds: itemIds.slice(i, i + 1000), playableAudio: caps ? playableAudioCodecs(caps) : null },
+      })
+      .catch(() => ({ data: undefined }));
+    if (!data) return null;
+    for (const s of data) sizes.set(s.itemId, s);
+  }
+  return sizes;
+}
+
+/**
+ * The choices worth offering for an item and what each comes to: the server's prediction where it has one (a smaller
+ * size about as big as the original is left out), else the cap's "up to".
+ */
+export function itemChoices(info: PlaybackInfo, sizes: ItemSizes | null | undefined) {
+  const caps = mediaCapabilities();
+  const predicted = (q: DownloadQuality) => {
+    if (!sizes || sizes.fileId !== info.fileId) return null;
+    const plan = downloadPlan(info, caps, q);
+    return plan.kind === 'none' ? null : plannedBytes(plan, sizes);
+  };
+  return { choices: worthChoices(downloadChoices(info), predicted), predicted };
+}
+
+export type ToDownload = { info: PlaybackInfo; image?: ImageRef | null; sizes?: ItemSizes | null };
 
 /**
  * Queues items at a quality: each at the choice the quality starts it on (the original when it's smaller, see
@@ -171,10 +210,11 @@ export function addDownloads(items: ToDownload[], quality: DownloadQuality): str
   const caps = mediaCapabilities();
   const problems: string[] = [];
   const added: Download[] = [];
-  for (const { info, image } of items) {
+  for (const { info, image, sizes } of items) {
     const key = `${server.id}:${info.itemId}`;
     if (state.list.some((d) => d.key === key)) continue;
-    const q = defaultQuality(quality, downloadChoices(info));
+    const { choices, predicted } = itemChoices(info, sizes);
+    const q = defaultQuality(quality, choices);
     const plan = downloadPlan(info, caps, q);
     if (plan.kind === 'none') {
       problems.push(`${info.title}: ${plan.reason}`);
@@ -197,7 +237,7 @@ export function addDownloads(items: ToDownload[], quality: DownloadQuality): str
       plan,
       state: 'queued',
       progress: 0,
-      total: q === 'original' ? null : estimatedBytes(q, info.duration),
+      total: predicted(q) ?? (q === 'original' ? null : estimatedBytes(q, info.duration)),
       addedAt: Date.now(),
       // A server older than versions leaves it out (read as possibly missing).
       version: (info.version as string | undefined) ?? null,
@@ -271,9 +311,10 @@ export async function updateDownload(key: string): Promise<string | null> {
     .GET('/api/items/{id}/playback', { params: { path: { id: d.itemId } } })
     .catch(() => ({ data: undefined }));
   if (!data) return 'The server can’t be reached.';
+  const sizes = (await downloadSizes([d.itemId]))?.get(d.itemId);
   const image = pictures.get(key)?.image;
   removeDownload(key);
-  return addDownloads([{ info: data, image }], d.quality)[0] ?? null;
+  return addDownloads([{ info: data, image, sizes }], d.quality)[0] ?? null;
 }
 
 /**
@@ -374,7 +415,8 @@ async function begin(d: Download) {
 /** Hands it to the phone's downloader (which carries on with what it has of it), when there's room for it. */
 function transfer(d: Download, path: string) {
   if (!transfers) return;
-  if (!d.bytes && d.total && transfers.freeSpace() < d.total + 200_000_000) {
+  // A prediction may come out a little over: room for 15% more.
+  if (!d.bytes && d.total && transfers.freeSpace() < d.total * 1.15 + 200_000_000) {
     update(d.key, (x) => ({ ...x, state: 'failed', message: 'Not enough space on this phone.' }));
     return;
   }

@@ -4,9 +4,14 @@ import {
   downloadChoices,
   estimatedBytes,
   formatBytes,
+  groupBytes,
+  type ItemSizes,
   nextCeiling,
+  plannedBytes,
   qualityLabel,
+  sizedChoices,
   sizeName,
+  worthChoices,
 } from '../download-quality';
 
 const video = (width: number, height: number) =>
@@ -77,5 +82,56 @@ describe('labels and sizes', () => {
     expect(estimatedBytes('original', 7200)).toBeNull();
     expect(formatBytes(650_000_000)).toBe('650 MB');
     expect(formatBytes(23_400_000_000)).toBe('23 GB');
+  });
+});
+
+/** An invented episode's predicted sizes: a 1080p file of `original` bytes. */
+const sized = (itemId: string, original: number, at: Record<number, number>, width = 1920, height = 1080): ItemSizes => ({
+  itemId,
+  fileId: `${itemId}-file`,
+  original,
+  width,
+  height,
+  copy: original,
+  sizes: Object.entries(at).map(([h, bytes]) => ({ height: Number(h), bytes })),
+});
+
+describe('predicted sizes', () => {
+  it('reads a plan’s bytes from the server’s prediction', () => {
+    const s = sized('e1', 576_000_000, { 720: 300_000_000 });
+    expect(plannedBytes({ kind: 'file' }, s)).toBe(576_000_000);
+    expect(plannedBytes({ kind: 'convert', height: null, aacTracks: [1] }, s)).toBe(576_000_000);
+    expect(plannedBytes({ kind: 'convert', height: 720, aacTracks: [] }, s)).toBe(300_000_000);
+    expect(plannedBytes({ kind: 'convert', height: 480, aacTracks: [] }, s)).toBeNull();
+    expect(plannedBytes({ kind: 'none', reason: 'No.' }, s)).toBeNull();
+  });
+
+  it('leaves out a smaller size that comes to about the original or more', () => {
+    const bytes: Record<string, number | null> = { original: 576_000_000, '720': 640_000_000, '480': 530_000_000 };
+    expect(worthChoices(['original', '720', '480'], (q) => bytes[q])).toEqual(['original']);
+    bytes['480'] = 300_000_000;
+    expect(worthChoices(['original', '720', '480'], (q) => bytes[q])).toEqual(['original', '480']);
+    // Without a prediction of the original, everything stays.
+    expect(worthChoices(['original', '720'], () => null)).toEqual(['original', '720']);
+  });
+
+  it('offers an episode only the sizes below its own picture that are worth it', () => {
+    expect(sizedChoices(sized('e1', 4_000_000_000, { 1440: 3_900_000_000, 1080: 3_900_000_000, 720: 1_200_000_000, 480: 600_000_000 }))).toEqual([
+      'original',
+      '720',
+      '480',
+    ]);
+    expect(sizedChoices(sized('e2', 500_000_000, { 720: 600_000_000, 480: 300_000_000 }, 1280, 720))).toEqual(['original', '480']);
+  });
+
+  it('adds a season up with each episode at the choice it starts on', () => {
+    const lean = sized('e1', 500_000_000, { 1080: 900_000_000, 720: 700_000_000, 480: 350_000_000 });
+    const rich = sized('e2', 4_000_000_000, { 1080: 2_000_000_000, 720: 1_000_000_000, 480: 500_000_000 });
+    // At 720p the lean episode goes as it is.
+    expect(groupBytes([lean, rich], '720')).toEqual({ bytes: 1_500_000_000, converts: true });
+    expect(groupBytes([lean, rich], '480')).toEqual({ bytes: 850_000_000, converts: true });
+    expect(groupBytes([lean, rich], 'original')).toEqual({ bytes: 4_500_000_000, converts: false });
+    // Nothing converts at 720p when every episode is lean: no choice.
+    expect(groupBytes([lean], '720').converts).toBe(false);
   });
 });
