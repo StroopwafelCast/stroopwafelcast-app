@@ -6,7 +6,7 @@ import { NavigationBar } from 'expo-navigation-bar';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, type VideoPlayer, VideoView } from 'expo-video';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, PixelRatio, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,10 +20,12 @@ import { usePreview } from '@/components/player/use-preview';
 import { useSubtitleCues } from '@/components/player/use-subtitle-cues';
 import { useTapSeek } from '@/components/player/use-tap-seek';
 import { Button, ErrorText, Loading } from '@/components/ui';
+import type { Download } from '@/lib/download-state';
+import { finishedDownload, reportPosition, savedInfo, savedSegments } from '@/lib/downloads';
 import { clock, episodeLabel, secondsToTicks } from '@/lib/format';
-import { plannedMethods, type Quality, qualityChoices } from '@/lib/plan';
+import { type Plan, plannedMethods, type Quality, qualityChoices } from '@/lib/plan';
 import { store, stored } from '@/lib/preferences';
-import { isConverted, needsKeyframe, streamPath } from '@/lib/stream';
+import { isConverted, type Method, needsKeyframe, streamPath } from '@/lib/stream';
 import { choiceOf, startSubtitle, type SubtitleChoice, usable } from '@/lib/subtitle-choice';
 import { colors, radius, space, text } from '@/theme';
 import { mediaCapabilities } from '../../../modules/media-caps';
@@ -45,11 +47,22 @@ function setTime(player: VideoPlayer, seconds: number) {
   player.currentTime = seconds;
 }
 
+/** A track of the file itself (a download's): picked by its place among the file's audio tracks. */
+function setAudioTrack(player: VideoPlayer, place: number): boolean {
+  const track = player.availableAudioTracks[place];
+  if (!track) return false;
+  player.audioTrack = track;
+  return true;
+}
+
 const newSession = () => `app-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 export default function PlayRoute() {
   const { id, t } = useLocalSearchParams<{ id: string; t?: string }>();
-  const info = $api.useQuery('get', '/api/items/{id}/playback', { params: { path: { id } } }, { staleTime: 0 });
+  // A downloaded item plays from the phone, with what was saved beside it; it needs no server.
+  const [local] = useState(() => finishedDownload(id));
+  const localInfo = useMemo(() => (local ? savedInfo(local) : null), [local]);
+  const info = $api.useQuery('get', '/api/items/{id}/playback', { params: { path: { id } } }, { staleTime: 0, enabled: !localInfo });
 
   useKeepAwake();
 
@@ -58,7 +71,9 @@ export default function PlayRoute() {
       {/* Full screen: the system bars come back for a moment with a swipe from the edge. */}
       <StatusBar hidden />
       <NavigationBar hidden />
-      {info.isPending ? (
+      {localInfo && local ? (
+        <Player key={localInfo.itemId} info={localInfo} start={Number(t ?? 0) || 0} local={local} />
+      ) : info.isPending ? (
         <Loading />
       ) : info.isError ? (
         <Failure message={(info.error as unknown) instanceof Error ? (info.error as unknown as Error).message : 'This can’t be played.'} />
@@ -78,15 +93,20 @@ function Failure({ message }: { message: string }) {
   );
 }
 
-function Player({ info, start }: { info: PlaybackInfo; start: number }) {
+/** The file on the phone: played as it is, every audio track in it, the text subtitles saved beside it. */
+const LOCAL_PLAN: Plan = { methods: ['direct'] as Method[] };
+
+function Player({ info, start, local }: { info: PlaybackInfo; start: number; local?: Download }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const [caps] = useState(mediaCapabilities);
-  const qualities = qualityChoices(info);
+  const qualities = local ? [] : qualityChoices(info);
   const defaultAudio = (info.audio.find((a) => a.isDefault) ?? info.audio[0])?.index ?? null;
   // Text subtitles the app draws, and picture subtitles when the server can burn them in.
-  const subtitleTracks = info.subtitles.filter((t) => usable(t) && (t.text || info.canTranscode));
+  const subtitleTracks = local
+    ? info.subtitles.filter((t) => t.text && !!local.subtitles?.[t.key])
+    : info.subtitles.filter((t) => usable(t) && (t.text || info.canTranscode));
   const [first] = useState(() => {
     const track = startSubtitle(
       subtitleTracks,
@@ -105,8 +125,13 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
     burn: first.track && !first.track.text ? first.track.key : null,
     quality: first.quality,
   });
-  const plan = plannedMethods(info, caps, attempt);
+  const planFor = useCallback((a: Attempt) => (local ? LOCAL_PLAN : plannedMethods(info, caps, a)), [local, info, caps]);
+  const plan = planFor(attempt);
   const method = plan.methods[attempt.index];
+  // Up next needs the server (the next episode may not be on the phone).
+  const nextEpisode = local ? null : info.nextEpisode;
+  /** A download's audio track, picked in the player (its tracks are in the file, in the same order as info.audio). */
+  const [localAudio, setLocalAudio] = useState(() => Math.max(0, info.audio.findIndex((a) => a.index === defaultAudio)));
   // Film time = offset + the player's time: converted streams start at 0 where they were asked to start.
   const offset = method && isConverted(method) ? attempt.start : 0;
   const [subtitle, setSubtitle] = useState<string | null>(first.track?.text ? first.track.key : null);
@@ -157,12 +182,11 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
     });
     let cancelled = false;
     player
-      .replaceAsync({
-        uri: serverUrl(path),
-        headers: serverHeaders(),
-        contentType: 'progressive',
-        metadata: { title: info.title },
-      })
+      .replaceAsync(
+        local?.path
+          ? { uri: `file://${local.path}`, contentType: 'progressive', metadata: { title: info.title } }
+          : { uri: serverUrl(path), headers: serverHeaders(), contentType: 'progressive', metadata: { title: info.title } },
+      )
       .then(() => {
         if (cancelled) return;
         if (method === 'direct' && attempt.start > 0) setTime(player, attempt.start);
@@ -184,14 +208,14 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
   const next = useCallback(
     (reason: string) => {
       setAttempt((a) => {
-        if (a.index + 1 >= plannedMethods(info, caps, a).methods.length) {
+        if (a.index + 1 >= planFor(a).methods.length) {
           setFailed(reason);
           return a;
         }
         return { ...a, index: a.index + 1, start: positionRef.current };
       });
     },
-    [info, caps],
+    [planFor],
   );
   useEffect(() => {
     if (status !== 'error') return;
@@ -214,13 +238,18 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
     async (end = false) => {
       if (ended.current || (positionRef.current < 1 && !end)) return;
       if (end) ended.current = true;
+      // A download's position is kept on the phone too, and sent when the server answers again.
+      if (local) {
+        await reportPosition(info.itemId, positionRef.current, end);
+        return;
+      }
       await fetchClient
         .POST('/api/playback/progress', {
           body: { itemId: info.itemId, positionTicks: secondsToTicks(positionRef.current), ended: end },
         })
         .catch(() => undefined);
     },
-    [info.itemId],
+    [info.itemId, local],
   );
   useEffect(() => {
     if (!isPlaying) {
@@ -242,11 +271,11 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
     const sub = player.addListener('playToEnd', () => {
       if (!started.current || positionRef.current < Math.min(info.duration * 0.9, info.duration - 30)) return;
       void report(true);
-      if (info.nextEpisode) setUpNext('ended');
+      if (nextEpisode) setUpNext('ended');
       else router.back();
     });
     return () => sub.remove();
-  }, [player, report, info.duration, info.nextEpisode]);
+  }, [player, report, info.duration, nextEpisode]);
 
   useActivity({ player: session, itemId: info.itemId, paused: !isPlaying, method, position: () => positionRef.current });
 
@@ -266,12 +295,14 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
     'get',
     '/api/files/{id}/segments',
     { params: { path: { id: info.fileId } } },
-    { retry: false, refetchInterval: (q) => (q.state.data && !q.state.data.complete ? 15_000 : false) },
+    { retry: false, enabled: !local, refetchInterval: (q) => (q.state.data && !q.state.data.complete ? 15_000 : false) },
   );
-  const intro = segments.data?.intro ?? null;
+  const [savedSpans] = useState(() => (local ? savedSegments(local) : null));
+  const segmentData = local ? savedSpans : segments.data;
+  const intro = segmentData?.intro ?? null;
   const inIntro = !!intro && position >= intro.start && position < intro.end - 1;
   // Up next comes up when the end credits start (once, until playback goes back before them).
-  const credits = info.nextEpisode ? (segments.data?.credits?.start ?? null) : null;
+  const credits = nextEpisode ? (segmentData?.credits?.start ?? null) : null;
   const creditsShown = useRef(false);
   useEffect(() => {
     if (credits == null) return;
@@ -282,13 +313,12 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
     }
   }, [position, credits, isPlaying]);
   function playNext() {
-    const nextEpisode = info.nextEpisode;
     if (!nextEpisode) return;
     // From the credits the episode hasn't ended yet: it counts as watched.
     void report(true).finally(() => router.replace({ pathname: '/play/[id]', params: { id: nextEpisode.id } }));
   }
 
-  const cues = useSubtitleCues(info, subtitle);
+  const cues = useSubtitleCues(info, subtitle, local);
   const preview = usePreview(info.fileId);
 
   // The controls hide after a few seconds without a touch while playing.
@@ -375,8 +405,12 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
                 {
                   title: 'Audio',
                   options: info.audio.map((a) => ({ key: String(a.index), label: a.label })),
-                  selected: String(attempt.audioIndex),
-                  onSelect: (key: string) => change({ audioIndex: Number(key) }),
+                  selected: local ? String(info.audio[localAudio]?.index) : String(attempt.audioIndex),
+                  onSelect: (key: string) => {
+                    if (!local) return change({ audioIndex: Number(key) });
+                    const i = info.audio.findIndex((a) => String(a.index) === key);
+                    if (setAudioTrack(player, i)) setLocalAudio(i);
+                  },
                 },
               ]
             : []),
@@ -473,9 +507,9 @@ function Player({ info, start }: { info: PlaybackInfo; start: number }) {
           <Ionicons name="play-skip-forward" size={16} color={colors.text} />
         </Pressable>
       )}
-      {upNext && info.nextEpisode && (
+      {upNext && nextEpisode && (
         <UpNext
-          next={info.nextEpisode}
+          next={nextEpisode}
           // Paused during the credits, the countdown waits too; once the episode has ended it runs.
           paused={upNext === 'credits' && !isPlaying}
           onPlay={playNext}

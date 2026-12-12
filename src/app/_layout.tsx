@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
+import { startDownloads } from '@/lib/downloads';
 import { appTooOld } from '@/lib/features';
 import { loadSession, refreshServer, useSession } from '@/lib/session';
 import { colors } from '@/theme';
@@ -27,7 +28,10 @@ export default function RootLayout() {
   useEffect(() => {
     loadSession()
       .finally(() => SplashScreen.hideAsync())
-      .then(() => refreshServer());
+      .then(() => {
+        startDownloads();
+        return refreshServer();
+      });
     // Back to the front: the server may have been updated meanwhile (what it can do, the app it needs).
     const sub = AppState.addEventListener('change', (next) => next === 'active' && void refreshServer());
     return () => sub.remove();

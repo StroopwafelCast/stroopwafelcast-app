@@ -1,0 +1,214 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { fetchClient, type ImageRef, type ItemDetail, type ItemSummary, type PlaybackInfo } from '@/api/client';
+import { DownloadSheet, type QualityOption } from '@/components/download-sheet';
+import {
+  ALL_DOWNLOAD_QUALITIES,
+  asDownloadQuality,
+  defaultQuality,
+  downloadChoices,
+  type DownloadQuality,
+  estimatedBytes,
+  nextCeiling,
+  qualityLabel,
+} from '@/lib/download-quality';
+import { describe, type Download, isActive } from '@/lib/download-state';
+import { addDownloads, downloadsAvailable, removeDownload, retryDownload, useDownload, useDownloads } from '@/lib/downloads';
+import { useFeature } from '@/lib/features';
+import { ticksToSeconds } from '@/lib/format';
+import { store, stored } from '@/lib/preferences';
+import { useSession } from '@/lib/session';
+import { colors, space, text } from '@/theme';
+
+/** Whether this phone and server download at all. */
+export function useCanDownload(): boolean {
+  return useFeature('downloads') && downloadsAvailable;
+}
+
+const ceiling = () => asDownloadQuality(stored('downloadQuality', 'original'));
+
+/** Remembers a pick as the ceiling for the next download (nextCeiling: only when it isn't what the sheet started on). */
+function rememberPick(picked: DownloadQuality, initial: DownloadQuality) {
+  store('downloadQuality', nextCeiling(ceiling(), picked, initial));
+}
+
+async function playbackOf(id: string): Promise<PlaybackInfo | null> {
+  const { data } = await fetchClient.GET('/api/items/{id}/playback', { params: { path: { id } } }).catch(() => ({ data: undefined }));
+  return data ?? null;
+}
+
+function showProblems(problems: string[]) {
+  if (problems.length) Alert.alert('Not downloaded', problems.slice(0, 5).join('\n'));
+}
+
+/** What a download's existing entry offers: remove it, or retry it when it failed. */
+export function manage(d: Download) {
+  const remove = { text: d.state === 'done' ? 'Remove' : 'Stop and remove', style: 'destructive' as const, onPress: () => removeDownload(d.key) };
+  const buttons = d.state === 'failed' ? [{ text: 'Retry', onPress: () => retryDownload(d.key) }, remove] : [remove];
+  Alert.alert(d.title, describe(d), [...buttons, { text: 'Cancel', style: 'cancel' }]);
+}
+
+function Toggle({ icon, label, color = colors.text, busy, onPress }: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  color?: string;
+  busy?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable onPress={onPress} hitSlop={6} style={styles.toggle} accessibilityRole="button" accessibilityLabel={label}>
+      {busy ? <ActivityIndicator size={22} color={colors.text} /> : <Ionicons name={icon} size={22} color={color} />}
+      <Text style={styles.toggleText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** A film's or an episode's Download, next to Played and Favourite. */
+export function ItemDownload({ item }: { item: ItemDetail }) {
+  const download = useDownload(item.id);
+  const [sheet, setSheet] = useState<{ info: PlaybackInfo; options: QualityOption[]; initial: DownloadQuality } | null>(null);
+  const [opening, setOpening] = useState(false);
+
+  async function open() {
+    setOpening(true);
+    const info = await playbackOf(item.id);
+    setOpening(false);
+    if (!info) return Alert.alert('Not downloaded', 'The server didn’t answer.');
+    const choices = downloadChoices(info);
+    const size = item.files.find((f) => f.id === info.fileId)?.size ?? null;
+    setSheet({
+      info,
+      initial: defaultQuality(ceiling(), choices),
+      options: choices.map((q) => ({ quality: q, label: qualityLabel(q, info.video), bytes: estimatedBytes(q, info.duration, size) })),
+    });
+  }
+
+  if (download) {
+    const done = download.state === 'done';
+    const failed = download.state === 'failed';
+    return (
+      <Toggle
+        icon={done ? 'checkmark-done-circle' : failed ? 'alert-circle-outline' : 'arrow-down-circle-outline'}
+        color={done ? colors.accent : failed ? colors.danger : colors.text}
+        label={done ? 'Downloaded' : failed ? 'Failed' : progressLabel(download)}
+        onPress={() => manage(download)}
+      />
+    );
+  }
+  return (
+    <>
+      <Toggle icon="download-outline" label="Download" busy={opening} onPress={() => void open()} />
+      {sheet && (
+        <DownloadSheet
+          title={item.title}
+          options={sheet.options}
+          initial={sheet.initial}
+          onClose={() => setSheet(null)}
+          onDownload={(q) => {
+            rememberPick(q, sheet.initial);
+            setSheet(null);
+            showProblems(addDownloads([{ info: sheet.info, image: item.primary }], q));
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/** "34%" while it moves. */
+function progressLabel(d: Download): string {
+  if (d.state === 'downloading' && !d.waiting) return `${Math.floor(d.progress * 100)}%`;
+  if (d.state === 'preparing' && !d.waiting) return `${Math.floor(d.progress * 100)}%`;
+  return 'Waiting';
+}
+
+/** A season's or a series' Download: every episode with a file that isn't on the phone yet, at the quality picked. */
+export function GroupDownload({ title, episodes, label }: { title: string; episodes: ItemSummary[]; label: string }) {
+  const { server } = useSession();
+  const list = useDownloads();
+  const [sheet, setSheet] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const missing = episodes.filter(
+    (e) => !e.isMissing && !list.some((d) => d.itemId === e.id && d.serverId === server?.id),
+  );
+  const seconds = missing.reduce((sum, e) => sum + ticksToSeconds(e.runtimeTicks), 0);
+  const allThere = episodes.some((e) => !e.isMissing) && missing.length === 0;
+  // Every episode on its way: "Downloaded" once they're all in.
+  const allDone =
+    allThere &&
+    episodes.every((e) => e.isMissing || list.some((d) => d.itemId === e.id && d.serverId === server?.id && d.state === 'done'));
+
+  async function add(q: DownloadQuality) {
+    rememberPick(q, ceiling());
+    setAdding(true);
+    const items: { info: PlaybackInfo; image?: ImageRef | null }[] = [];
+    const problems: string[] = [];
+    for (const e of missing) {
+      const info = await playbackOf(e.id);
+      if (info) items.push({ info, image: e.primary });
+      else problems.push(`${e.title}: the server didn’t answer.`);
+    }
+    problems.push(...addDownloads(items, q));
+    setAdding(false);
+    setSheet(false);
+    showProblems(problems);
+  }
+
+  if (!episodes.some((e) => !e.isMissing)) return null;
+  return (
+    <>
+      <Pressable
+        onPress={() => !allThere && setSheet(true)}
+        disabled={allThere}
+        style={({ pressed }) => [styles.group, pressed && { opacity: 0.7 }]}
+        accessibilityRole="button">
+        <Ionicons
+          name={allDone ? 'checkmark-done-circle' : allThere ? 'arrow-down-circle-outline' : 'download-outline'}
+          size={18}
+          color={allDone ? colors.accent : colors.text}
+        />
+        <Text style={styles.groupText}>{allDone ? 'Downloaded' : allThere ? 'Downloading' : label}</Text>
+      </Pressable>
+      {sheet && (
+        <DownloadSheet
+          title={title}
+          detail={`${missing.length} ${missing.length === 1 ? 'episode' : 'episodes'}`}
+          options={ALL_DOWNLOAD_QUALITIES.map((q) => ({
+            quality: q,
+            label: q === 'original' ? 'Original' : qualityLabel(q),
+            bytes: q === 'original' ? null : estimatedBytes(q, seconds),
+          }))}
+          initial={ceiling()}
+          busy={adding}
+          onClose={() => !adding && setSheet(false)}
+          onDownload={(q) => void add(q)}
+        />
+      )}
+    </>
+  );
+}
+
+/** An episode row's mark: downloaded, or how far along. */
+export function DownloadMark({ itemId }: { itemId: string }) {
+  const d = useDownload(itemId);
+  if (!d) return null;
+  if (d.state === 'done') return <Ionicons name="arrow-down-circle" size={14} color={colors.accent} accessibilityLabel="Downloaded" />;
+  if (d.state === 'failed') return <Ionicons name="alert-circle-outline" size={14} color={colors.danger} accessibilityLabel="Download failed" />;
+  return isActive(d) ? (
+    <View style={styles.mark}>
+      <Ionicons name="arrow-down-circle-outline" size={14} color={colors.textMuted} />
+      <Text style={styles.markText}>{progressLabel(d)}</Text>
+    </View>
+  ) : null;
+}
+
+const styles = StyleSheet.create({
+  toggle: { alignItems: 'center', gap: 2, minWidth: 56 },
+  toggleText: { color: colors.textMuted, fontSize: 11 },
+  group: { height: 40, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, alignSelf: 'flex-start' },
+  groupText: { color: colors.text, fontSize: text.body },
+  mark: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  markText: { color: colors.textMuted, fontSize: 11 },
+});
