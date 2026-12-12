@@ -98,7 +98,9 @@ function DownloadRow({ d }: { d: Download }) {
 export default function Downloads() {
   const { server } = useSession();
   const list = useDownloads().filter((d) => d.serverId === server?.id);
-  const used = list.filter((d) => d.state === 'done').reduce((sum, d) => sum + (d.total ?? d.bytes ?? 0), 0);
+  const used = list
+    .filter((d) => d.state === 'done')
+    .reduce((sum, d) => sum + (d.total ?? d.bytes ?? 0) + (d.menu?.bytes ?? 0), 0);
   const free = transfers?.freeSpace() ?? null;
   const total = diskSpace();
 

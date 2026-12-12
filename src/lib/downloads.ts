@@ -5,6 +5,7 @@ import { AppState, Linking, PermissionsAndroid, Platform } from 'react-native';
 import { fetchClient, type ImageRef, type PlaybackInfo, type Schemas, serverHeaders, serverUrl } from '@/api/client';
 import { mediaCapabilities } from '../../modules/media-caps';
 import { transfers } from '../../modules/downloads';
+import { menuKeys } from './disc/saved';
 import { mergeUnits } from './disc/subtitles';
 import { downloadPlan } from './download-plan';
 import {
@@ -145,7 +146,6 @@ export function savedImage(d: Download, name: 'image' | 'poster'): string | null
   return file.exists ? file.uri : null;
 }
 
-/** A text subtitle's saved WebVTT. */
 /** A DVD's subtitles saved beside its download: the units of one of its streams and the title's palette. */
 export function savedDiscUnits(d: Download, key: string): { units: Schemas['DvdMenuOverlay'][]; palette: string[] } | null {
   const json = savedSubtitle(d, key);
@@ -184,6 +184,96 @@ async function discUnits(fileId: string, title: string, stream: number) {
     await new Promise((r) => setTimeout(r, 5000));
   }
   return null;
+}
+
+// ---- A DVD's menus ---------------------------------------------------------------------------------
+
+const discFolder = (d: Pick<Download, 'serverId' | 'itemId'>) => new Directory(folderOf(d), 'disc');
+
+function readJson<T>(file: File): T | null {
+  try {
+    return file.exists ? (JSON.parse(file.textSync()) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A DVD's program saved with its download (its menus, titles and commands), when its menus were saved. */
+export function savedDiscProgram(d: Download): Schemas['DvdProgram'] | null {
+  return d.menu ? readJson(new File(discFolder(d), 'program.json')) : null;
+}
+
+/** One of a DVD's menu cells saved with its download; null for one that wasn't (another title set's). */
+export function savedDiscCell(d: Download, key: string): Schemas['DvdMenuCell'] | null {
+  return /^[\w-]+$/.test(key) ? readJson(new File(discFolder(d), 'cells', `${key}.json`)) : null;
+}
+
+/** A saved menu picture, clip or music file's URI. */
+export function savedDiscAsset(d: Download, name: string): string {
+  return new File(discFolder(d), 'assets', name.replace(/[^\w.-]/g, '_')).uri;
+}
+
+/**
+ * Saves a DVD's menus beside its film: the program, each menu cell (the server prepares it first) and its picture,
+ * clip and music. Returns what they take up, or null when they couldn't all be saved (the film then plays without its
+ * menus).
+ */
+async function saveDiscMenu(d: Download): Promise<number | null> {
+  const folder = discFolder(d);
+  try {
+    if (folder.exists) folder.delete();
+    new Directory(folder, 'cells').create({ intermediates: true });
+    new Directory(folder, 'assets').create({ intermediates: true });
+    const { data: program } = await fetchClient.GET('/api/discs/{fileId}', { params: { path: { fileId: d.fileId } } });
+    if (!program) throw new Error('No program.');
+    let bytes = 0;
+    const write = (file: File, json: unknown) => {
+      const text = JSON.stringify(json);
+      file.writeSync(text);
+      bytes += text.length;
+    };
+    write(new File(folder, 'program.json'), program);
+    for (const key of menuKeys(program)) {
+      if (!/^[\w-]+$/.test(key)) throw new Error('An unexpected cell.');
+      const { data: cell } = await fetchClient.GET('/api/discs/{fileId}/cells/{key}', {
+        params: { path: { fileId: d.fileId, key } },
+      });
+      if (!cell) throw new Error('A menu couldn’t be prepared.');
+      for (const name of [cell.picture, cell.audio]) {
+        if (!name) continue;
+        const file = new File(savedDiscAsset(d, name));
+        if (file.exists) continue;
+        await File.downloadFileAsync(serverUrl(`/api/discs/${d.fileId}/assets/${encodeURIComponent(name)}`), file, {
+          headers: serverHeaders(),
+        });
+        bytes += file.size ?? 0;
+      }
+      write(new File(folder, 'cells', `${key}.json`), cell);
+    }
+    return bytes;
+  } catch {
+    try {
+      if (folder.exists) folder.delete();
+    } catch {
+      // Left for the download's removal.
+    }
+    return null;
+  }
+}
+
+/**
+ * Where a DVD was left (its player's state): sent to the server now, and kept with its download, if any, for the
+ * disc's page offline (sent when the server is back). Returns whether the server has it.
+ */
+export async function saveDiscState(itemId: string, fileId: string, discState: string): Promise<boolean> {
+  const sent = await fetchClient
+    .PUT('/api/discs/{fileId}/state', { params: { path: { fileId } }, body: { state: discState } })
+    .then((r) => r.response.ok)
+    .catch(() => false);
+  const serverId = session().server?.id;
+  const d = state.list.find((x) => x.itemId === itemId && x.serverId === serverId && x.fileId === fileId);
+  if (d) update(d.key, (x) => ({ ...x, discState: { state: discState, sent } }));
+  return sent;
 }
 
 export function savedSubtitle(d: Download, key: string): string | null {
@@ -581,6 +671,7 @@ async function finish(d: Download) {
       // Not saved: played without them.
     }
   }
+  const menu = info?.disc ? await saveDiscMenu(d) : null;
   const segments = await fetchClient
     .GET('/api/files/{id}/segments', { params: { path: { id: d.fileId } } })
     .catch(() => undefined);
@@ -593,7 +684,17 @@ async function finish(d: Download) {
     // Forgotten already.
   }
   samples.delete(d.key);
-  update(d.key, (x) => ({ ...x, state: 'done', progress: 1, job: null, subtitles, waiting: null, message: null, left: null }));
+  update(d.key, (x) => ({
+    ...x,
+    state: 'done',
+    progress: 1,
+    job: null,
+    subtitles,
+    menu: menu == null ? null : { bytes: menu },
+    waiting: null,
+    message: null,
+    left: null,
+  }));
 }
 
 /** When the server's versions were last asked for. */
@@ -628,6 +729,9 @@ async function sendPositions(list: Download[]) {
     const { seconds, ended } = d.position!;
     if (!(await reportPosition(d.itemId, seconds, ended))) return; // still offline
   }
+  for (const d of list.filter((x) => x.discState && !x.discState.sent)) {
+    if (!(await saveDiscState(d.itemId, d.fileId, d.discState!.state))) return;
+  }
 }
 
 /**
@@ -641,7 +745,7 @@ export function startDownloads() {
   transfers.setAllowMetered(mobileDataAllowed());
   timer = setInterval(() => {
     // Also until each download's pictures were looked at (the first tick may come before the sign-in is read).
-    if (AppState.currentState === 'active' && state.list.some((d) => isActive(d) || d.position || !picturesChecked.has(d.key))) void tick();
+    if (AppState.currentState === 'active' && state.list.some((d) => isActive(d) || d.position || (d.discState && !d.discState.sent) || !picturesChecked.has(d.key))) void tick();
   }, 1000);
   AppState.addEventListener('change', (next) => next === 'active' && void tick());
   void tick();
