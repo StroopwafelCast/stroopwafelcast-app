@@ -1,0 +1,336 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { Image } from 'expo-image';
+import { useKeepAwake } from 'expo-keep-awake';
+import { getLocales } from 'expo-localization';
+import { NavigationBar } from 'expo-navigation-bar';
+import { router, useLocalSearchParams } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { $api, fetchClient, serverHeaders, serverUrl } from '@/api/client';
+import { type AssetSource, MenuView } from '@/components/disc/menu-view';
+import { Failure, Player } from '@/components/player/player';
+import { Loading } from '@/components/ui';
+import { buttonsFor, type MenuCell } from '@/lib/disc/overlay';
+import { DvdMachine, Menu, type Output, type Program, type Snapshot } from '@/lib/disc/vm';
+
+/** In the intro, titles at least this long are the film itself: not played, the menu is shown instead. */
+const FILM = 600;
+
+/** A disc whose intro never reaches a menu gives up after this many steps. */
+const INTRO_STEPS = 400;
+
+/** What's kept per user: the machine's registers and resume point, and the intro menus' answers (by cell). */
+type Saved = Snapshot & { answers?: Record<string, number> };
+
+function parseSaved(state: string | null | undefined): Saved | null {
+  if (!state) return null;
+  try {
+    const saved = JSON.parse(state) as Saved;
+    return Array.isArray(saved.gprm) && Array.isArray(saved.sprm) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+const message = (e: unknown, fallback: string) =>
+  e && typeof e === 'object' && 'title' in e && typeof e.title === 'string' ? e.title : fallback;
+
+/**
+ * A DVD played the way a player does, as on the web: its menus here (pictures, music, buttons), its titles in the film
+ * player, the disc's own commands deciding what comes next. The intro (warnings, idents, trailers) is skipped; a menu
+ * the intro asks something in (a country) is answered once and the answer replayed on later visits. [t]: into the
+ * film at that point (Continue).
+ */
+export default function DiscRoute() {
+  const { id, t } = useLocalSearchParams<{ id: string; t?: string }>();
+  const info = $api.useQuery('get', '/api/items/{id}/playback', { params: { path: { id } } });
+  const fileId = info.data?.disc ? info.data.fileId : undefined;
+  const program = $api.useQuery(
+    'get',
+    '/api/discs/{fileId}',
+    { params: { path: { fileId: fileId ?? '' } } },
+    { enabled: !!fileId, staleTime: 0 },
+  );
+  // The state saved on the last visit comes with the program: one cached from before it was saved won't do.
+  const fresh = program.isSuccess && program.isFetchedAfterMount;
+  useKeepAwake();
+
+  return (
+    <View style={styles.page}>
+      <StatusBar hidden />
+      <NavigationBar hidden />
+      {info.isError || program.isError ? (
+        <Failure message={message(info.error ?? program.error, 'This disc can’t be played.')} />
+      ) : info.data && !info.data.disc ? (
+        <Failure message="This film isn’t a disc." />
+      ) : !fresh || !program.data || !fileId ? (
+        <Loading />
+      ) : (
+        <Disc key={fileId} itemId={id} fileId={fileId} program={program.data} startAt={Number(t ?? 0) || 0} />
+      )}
+    </View>
+  );
+}
+
+function Disc({ itemId, fileId, program, startAt }: { itemId: string; fileId: string; program: Program; startAt: number }) {
+  const queryClient = useQueryClient();
+  const asset: AssetSource = useCallback(
+    (name) => ({ uri: serverUrl(`/api/discs/${fileId}/assets/${encodeURIComponent(name)}`), headers: serverHeaders() }),
+    [fileId],
+  );
+  const [saved] = useState(() => parseSaved(program.state));
+  const answers = useRef<Record<string, number>>(saved?.answers ?? {});
+  const main = useMemo(() => program.mainTitle?.split(':').map(Number) ?? null, [program.mainTitle]);
+  const mainVts = main?.[0] ?? 0;
+  // The machine and where it starts, made together. Continue goes straight into the film; otherwise the disc goes in
+  // (first play, then the intro).
+  const [first] = useState(() => {
+    const machine = new DvdMachine(program, { languages: getLocales().map((l) => l.languageTag) });
+    if (startAt > 0 && main) {
+      if (saved) machine.restore(saved);
+      return { vm: machine, output: machine.playAt(main[0], main[1], startAt), intro: false };
+    }
+    return { vm: machine, output: machine.start(), intro: true };
+  });
+  const vm = first.vm;
+  const [view, setView] = useState<{ output: Output; button: number; count: number; intro: boolean }>(() => ({
+    output: first.output,
+    button: first.vm.button,
+    count: 0,
+    intro: first.intro,
+  }));
+  const [failure, setFailure] = useState<string | null>(null);
+  const { output, intro } = view;
+
+  const show = useCallback(
+    (next: Output, { endIntro = false } = {}) =>
+      setView((v) => ({ output: next, button: vm.button, count: v.count + 1, intro: v.intro && !endIntro })),
+    [vm],
+  );
+
+  const cellOf = useCallback(
+    (key: string) =>
+      queryClient.fetchQuery(
+        $api.queryOptions('get', '/api/discs/{fileId}/cells/{key}', { params: { path: { fileId, key } } }, { staleTime: Infinity }),
+      ),
+    [queryClient, fileId],
+  );
+
+  const save = useCallback(() => {
+    const state: Saved = { ...vm.snapshot(), answers: answers.current };
+    void fetchClient
+      .PUT('/api/discs/{fileId}/state', { params: { path: { fileId } }, body: { state: JSON.stringify(state) } })
+      .catch(() => undefined);
+  }, [vm, fileId]);
+
+  const leave = useCallback(() => {
+    void queryClient.invalidateQueries();
+    if (router.canGoBack()) router.back();
+    else router.replace({ pathname: '/items/[id]', params: { id: itemId } });
+  }, [queryClient, itemId]);
+
+  /**
+   * The intro is over (the disc's own menu): bring back what this user's last visit left, once (later choices on the
+   * disc, like another audio track, must stay).
+   */
+  const restored = useRef(startAt > 0);
+  const restore = useCallback(() => {
+    if (restored.current) return;
+    restored.current = true;
+    if (saved) vm.restore(saved);
+    if (!vm.rsm && main && program.position > 0) vm.setResume({ vts: main[0], pgcn: main[1], time: program.position });
+  }, [vm, saved, main, program.position]);
+
+  // Fetch the main title set's menus meanwhile, so moving between them doesn't wait.
+  useEffect(() => {
+    for (const language of program.titleSets[mainVts - 1]?.menus ?? []) {
+      for (const menu of language.pgcs) {
+        for (const c of menu.pgc.cells) {
+          if (!c.key) continue;
+          cellOf(c.key)
+            .then((cell) => {
+              if (cell.picture && !cell.picture.endsWith('.mp4')) {
+                const { uri, headers } = asset(cell.picture);
+                void Image.prefetch(uri, { headers });
+              }
+            })
+            .catch(() => undefined);
+        }
+      }
+    }
+  }, [program, mainVts, cellOf, asset]);
+
+  // The intro: run through what plays before the disc's menu, showing only menus that ask something.
+  const steps = useRef(0);
+  const run = useRef(0);
+  // Each output is advanced once: the machine moves on, so doing it twice would skip what the disc shows next.
+  const advanced = useRef<Output | null>(null);
+  useEffect(() => {
+    if (!intro || advanced.current === output) return;
+    advanced.current = output;
+    const token = ++run.current;
+    const advance = async () => {
+      if (++steps.current > INTRO_STEPS) {
+        restore();
+        show(vm.menu(mainVts, Menu.Root), { endIntro: true });
+        return;
+      }
+      if (output.kind === 'title') {
+        if (output.pgc.duration >= FILM) {
+          restore();
+          show(vm.menu(output.vts, Menu.Root), { endIntro: true });
+        } else show(vm.titleEnded());
+        return;
+      }
+      if (output.kind !== 'menu' || !output.cell.key) {
+        show(output, { endIntro: true });
+        return;
+      }
+      const cell = await cellOf(output.cell.key);
+      if (run.current !== token) return;
+      if (!cell.highlights.length) {
+        show(vm.cellEnded());
+        return;
+      }
+      if (output.vts === mainVts || (output.vts === 0 && isTitleMenu(vm))) {
+        restore();
+        show(vm.current(), { endIntro: true }); // the disc's menu: show it
+        return;
+      }
+      // A menu in the intro (a country, a language): replay this user's answer, else let them answer.
+      const answer = answers.current[output.cell.key];
+      const button = buttonsFor(cell.highlights[0], true).find((b) => b.number === answer);
+      if (button) show(vm.activate(button.number, button.command));
+    };
+    advance().catch((e) => setFailure(message(e, 'The disc’s menu couldn’t be prepared.')));
+  }, [intro, output, vm, cellOf, show, restore, mainVts]);
+
+  // The disc's navigation timer (SetNVTMR) runs while a title plays: when it's out, the disc jumps where it said.
+  const timer = output.kind === 'title' && !intro ? vm.navigationTimer() : 0;
+  useEffect(() => {
+    if (timer <= 0) return;
+    const id = setTimeout(() => show(vm.navigationTimerExpired()), timer * 1000);
+    return () => clearTimeout(id);
+  }, [timer, view.count, vm, show]);
+
+  // A motion menu that plays itself again unchanged loops its clip in place.
+  const loops = useMemo(() => output.kind === 'menu' && vm.loopsBack(), [output, vm]);
+
+  const current = output.kind === 'menu' ? output : null;
+  const cell = $api.useQuery(
+    'get',
+    '/api/discs/{fileId}/cells/{key}',
+    { params: { path: { fileId, key: current?.cell.key ?? '' } } },
+    { enabled: !!current?.cell.key, staleTime: Infinity, retry: 1 },
+  );
+
+  if (failure) return <Failure message={failure} onBack={leave} />;
+  if (output.kind === 'stop')
+    return (
+      <Failure
+        message="The disc stopped."
+        onBack={leave}
+        retry={{ label: 'Main menu', onPress: () => show(vm.menu(mainVts, Menu.Root), { endIntro: true }) }}
+      />
+    );
+
+  if (output.kind === 'title') {
+    if (intro) return <Loading />;
+    const title = `${output.vts}:${output.pgcn}`;
+    return (
+      <DiscTitle
+        key={`${title}:${view.count}`}
+        itemId={itemId}
+        title={title}
+        start={output.start}
+        playing={{
+          audio: output.audio === null ? null : output.audio + 1,
+          angle: output.angle,
+          subtitle: output.subtitle,
+          reportProgress: output.main,
+          onTracks: ({ audio, angle, subtitle }) => {
+            vm.setStreams({ audio: audio === null ? null : audio - 1, angle, subtitle });
+            save();
+          },
+          onEnded: () => {
+            save();
+            show(vm.titleEnded());
+          },
+          onMenu: (position) => {
+            show(vm.menuCall(position));
+            save();
+          },
+          onBack: (position) => {
+            vm.setResume({ vts: output.vts, pgcn: output.pgcn, time: position });
+            save();
+            leave();
+          },
+        }}
+        onBack={leave}
+      />
+    );
+  }
+
+  if (cell.isError) return <Failure message={message(cell.error, 'This menu couldn’t be prepared.')} onBack={leave} />;
+  const menuCell: MenuCell | undefined = cell.data;
+  if (!menuCell || (intro && !menuCell.highlights.length)) return <Loading />;
+  const video = output.vts === 0 ? program.vmg.menuVideo : program.titleSets[output.vts - 1]?.menuVideo;
+  return (
+    <MenuView
+      key={`${output.vts}:${output.cell.key}`}
+      asset={asset}
+      round={view.count}
+      loop={loops}
+      output={output}
+      cell={menuCell}
+      widescreen={video?.widescreen ?? true}
+      remembered={view.button}
+      onActivate={(n, command) => {
+        if (intro && output.cell.key) answers.current[output.cell.key] = n;
+        show(vm.activate(n, command));
+      }}
+      onEnded={() => show(vm.cellEnded())}
+      onBack={() => {
+        save();
+        leave();
+      }}
+      onRootMenu={() => {
+        restore();
+        show(vm.menu(mainVts, Menu.Root), { endIntro: true });
+      }}
+    />
+  );
+}
+
+/** One of the disc's titles: its playback info, then the film player. */
+function DiscTitle({
+  itemId,
+  title,
+  start,
+  playing,
+  onBack,
+}: {
+  itemId: string;
+  title: string;
+  start: number;
+  playing: React.ComponentProps<typeof Player>['playing'];
+  onBack: () => void;
+}) {
+  const info = $api.useQuery('get', '/api/items/{id}/playback', { params: { path: { id: itemId }, query: { title } } }, { staleTime: 0 });
+  if (info.isError) return <Failure message={message(info.error, 'This title can’t be played.')} onBack={onBack} />;
+  if (!info.data) return <Loading />;
+  return <Player info={info.data} start={start} playing={playing} />;
+}
+
+/** The disc's title menu (VMGM) counts as its own menu too: some discs have no title set menus. */
+function isTitleMenu(vm: DvdMachine) {
+  const menus = vm.program.vmg.menus.find((l) => l.language === vm.language) ?? vm.program.vmg.menus[0];
+  const menu = menus?.pgcs[vm.position.pgcn - 1];
+  return !!menu && menu.entry && menu.menuType === Menu.Title;
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: '#000' },
+});

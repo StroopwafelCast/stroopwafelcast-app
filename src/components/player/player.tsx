@@ -1,0 +1,716 @@
+import { Ionicons, MaterialIcons } from '@expo/vector-icons';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEvent } from 'expo';
+import { router } from 'expo-router';
+import { useVideoPlayer, type VideoPlayer, VideoView } from 'expo-video';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, BackHandler, PixelRatio, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { $api, fetchClient, type PlaybackInfo, serverHeaders, serverUrl } from '@/api/client';
+import { OptionsPanel, type Section } from '@/components/player/options-panel';
+import { SeekBar } from '@/components/player/seek-bar';
+import { DiscSubtitles, useDiscUnits } from '@/components/player/disc-subtitles';
+import { SubtitleOverlay } from '@/components/player/subtitle-overlay';
+import { UpNext } from '@/components/player/up-next';
+import { useActivity } from '@/components/player/use-activity';
+import { usePreview } from '@/components/player/use-preview';
+import { useSubtitleCues } from '@/components/player/use-subtitle-cues';
+import { useTapSeek } from '@/components/player/use-tap-seek';
+import { Button, ErrorText, Loading } from '@/components/ui';
+import type { Download } from '@/lib/download-state';
+import { reportPosition, savedSegments } from '@/lib/downloads';
+import { containRect } from '@/lib/disc/picture-rect';
+import { clock, episodeLabel, secondsToTicks } from '@/lib/format';
+import { type Plan, plannedMethods, type Quality, qualityChoices } from '@/lib/plan';
+import { store, stored } from '@/lib/preferences';
+import { isConverted, type Method, needsKeyframe, streamPath } from '@/lib/stream';
+import { choiceOf, type DiscSubtitle, discSubtitleStart, startSubtitle, type SubtitleChoice, usable } from '@/lib/subtitle-choice';
+import { colors, radius, space, text } from '@/theme';
+import { mediaCapabilities } from '../../../modules/media-caps';
+
+/** Without data this long, the next method is tried. */
+const STALL_MS = 15_000;
+const PROGRESS_EVERY_MS = 10_000;
+const HIDE_CONTROLS_MS = 4_000;
+/** A converted stream paused this long restarts on play: the server ends a copy that can't write for 10 minutes… */
+const LONG_PAUSE_MS = 9 * 60_000;
+/** …and a transcode after 3 (it holds the GPU); restarting is quick. */
+const TRANSCODE_LONG_PAUSE_MS = 2.5 * 60_000;
+
+/** What the stream is asked for: changing any of it, or seeking in a converted stream, starts a new one. */
+type Attempt = {
+  index: number;
+  start: number;
+  audioIndex: number | null;
+  burn: string | null;
+  quality: Quality;
+  /** A DVD title's angle (1 without angle blocks). */
+  angle: number;
+};
+
+/** Outside the component: the player is the native object, not React state. */
+function setTime(player: VideoPlayer, seconds: number) {
+  player.currentTime = seconds;
+}
+
+/** A track of the file itself (a download's): picked by its place among the file's audio tracks. */
+function setAudioTrack(player: VideoPlayer, place: number): boolean {
+  const track = player.availableAudioTracks[place];
+  if (!track) return false;
+  player.audioTrack = track;
+  return true;
+}
+
+const newSession = () => `app-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+export function Failure({
+  message,
+  onBack = () => router.back(),
+  retry,
+}: {
+  message: string;
+  onBack?: () => void;
+  /** Another way on than Back ("Main menu"). */
+  retry?: { label: string; onPress: () => void };
+}) {
+  return (
+    <View style={styles.center}>
+      <ErrorText>{message}</ErrorText>
+      {retry && <Button title={retry.label} onPress={retry.onPress} />}
+      <Button title="Back" variant="secondary" onPress={onBack} />
+    </View>
+  );
+}
+
+/** The file on the phone: played as it is, every audio track in it, the text subtitles saved beside it. */
+const LOCAL_PLAN: Plan = { methods: ['direct'] as Method[] };
+
+/** A DVD title played from the disc's page: the disc's choices to start with, and where it goes next. */
+export type DiscPlayback = {
+  /** The audio track to start with (its index in the playback info), as the disc's player chose. */
+  audio: number | null;
+  /** The angle its angle blocks start at, as the disc's player chose. */
+  angle: number;
+  /** The disc's subtitles: its stream, and whether they're on (off: only its forced lines show). */
+  subtitle: { stream: number; shown: boolean } | null;
+  /** The main title keeps the film's resume point; other titles report nothing. */
+  reportProgress: boolean;
+  /** The viewer picked another audio track, subtitles or angle: the disc keeps it. */
+  onTracks: (tracks: { audio: number | null; angle: number; subtitle: { stream: number; shown: boolean } | null }) => void;
+  onEnded: () => void;
+  onMenu: (position: number) => void;
+  onBack: (position: number) => void;
+};
+
+/**
+ * [local]: the download to play. [online]: the server's playback info for it, when the server answered with the same
+ * version (Up next comes from it). [playing]: a DVD title played from the disc's page (its menus, what comes next).
+ */
+export function Player({
+  info,
+  start,
+  local,
+  online,
+  playing,
+}: {
+  info: PlaybackInfo;
+  start: number;
+  local?: Download;
+  online?: PlaybackInfo;
+  playing?: DiscPlayback;
+}) {
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
+  const [caps] = useState(mediaCapabilities);
+  const qualities = local ? [] : qualityChoices(info);
+  const defaultAudio =
+    (playing?.audio != null && info.audio.some((a) => a.index === playing.audio)
+      ? playing.audio
+      : (info.audio.find((a) => a.isDefault) ?? info.audio[0])?.index) ?? null;
+  // A DVD's title: transcoded from the disc, its own subtitles drawn by the app.
+  const disc = info.disc ?? null;
+  // Text subtitles the app draws, and picture subtitles when the server can burn them in; a disc's own, drawn here.
+  const subtitleTracks = disc
+    ? info.subtitles.filter((t) => t.discStream != null && (!local || !!local.subtitles?.[t.key]))
+    : local
+      ? info.subtitles.filter((t) => t.text && !!local.subtitles?.[t.key])
+      : info.subtitles.filter((t) => usable(t) && (t.text || info.canTranscode));
+  const [first] = useState(() => {
+    const audioLanguage = info.audio.find((a) => a.index === defaultAudio)?.language;
+    const preferred = stored('subtitles', 'off');
+    const track = disc ? undefined : startSubtitle(subtitleTracks, info.showSubtitles ?? null, preferred, audioLanguage);
+    const discSub = disc ? discSubtitleStart(subtitleTracks, playing?.subtitle, preferred, audioLanguage) : null;
+    const saved = stored('quality', 'auto') as Quality;
+    return { track, discSub, quality: (qualities as string[]).includes(saved) ? saved : 'auto' };
+  });
+  const [session] = useState(newSession);
+  const [attempt, setAttempt] = useState<Attempt>({
+    index: 0,
+    start,
+    audioIndex: defaultAudio,
+    burn: first.track && !first.track.text ? first.track.key : null,
+    quality: first.quality,
+    angle: playing?.angle ?? disc?.angle ?? 1,
+  });
+  const planFor = useCallback((a: Attempt) => (local ? LOCAL_PLAN : plannedMethods(info, caps, a)), [local, info, caps]);
+  const plan = planFor(attempt);
+  const method = plan.methods[attempt.index];
+  // Up next needs the server (the next episode may not be on the phone).
+  const nextEpisode = playing ? null : local ? (online?.nextEpisode ?? null) : info.nextEpisode;
+  /** A download's audio track, picked in the player (its tracks are in the file, in the same order as info.audio). */
+  const [localAudio, setLocalAudio] = useState(() => Math.max(0, info.audio.findIndex((a) => a.index === defaultAudio)));
+  // Film time = offset + the player's time: converted streams start at 0 where they were asked to start.
+  const offset = method && isConverted(method) ? attempt.start : 0;
+  const [subtitle, setSubtitle] = useState<string | null>(first.track?.text ? first.track.key : null);
+  const [discSub, setDiscSub] = useState<DiscSubtitle | null>(first.discSub);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [controls, setControls] = useState(true);
+  const [panel, setPanel] = useState<'subtitles' | 'settings' | null>(null);
+  const [scrub, setScrub] = useState<number | null>(null);
+  const [upNext, setUpNext] = useState<false | 'credits' | 'ended'>(false);
+  /** Bumped by every press on the controls: the time until they hide starts again. */
+  const [touched, setTouched] = useState(0);
+
+  const player = useVideoPlayer(null, (p) => {
+    p.timeUpdateEventInterval = 0.25;
+  });
+  const { status, error } = useEvent(player, 'statusChange', { status: player.status });
+  const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
+  const time = useEvent(player, 'timeUpdate', {
+    currentTime: 0,
+    currentLiveTimestamp: null,
+    currentOffsetFromLive: null,
+    bufferedPosition: 0,
+  });
+  const position = offset + (time?.currentTime ?? 0);
+  const positionRef = useRef(position);
+  const playingRef = useRef(playing);
+  useEffect(() => {
+    playingRef.current = playing;
+  });
+  // Whether this attempt's stream has played (reached readyToPlay).
+  const started = useRef(false);
+  useEffect(() => {
+    started.current = false;
+  }, [attempt]);
+  useEffect(() => {
+    positionRef.current = position;
+  }, [position]);
+
+  // Load the stream for this attempt.
+  useEffect(() => {
+    if (!method) return;
+    const box = {
+      width: PixelRatio.getPixelSizeForLayoutSize(Math.max(width, height)),
+      height: PixelRatio.getPixelSizeForLayoutSize(Math.min(width, height)),
+    };
+    const path = streamPath(info.fileId, method, {
+      start: attempt.start,
+      session,
+      audio: method === 'direct' ? undefined : (attempt.audioIndex ?? undefined),
+      box,
+      quality: attempt.quality === 'auto' ? undefined : attempt.quality,
+      burn: attempt.burn,
+      title: disc?.title,
+      angle: attempt.angle,
+    });
+    let cancelled = false;
+    let waiting: { remove: () => void } | undefined;
+    const begin = () => {
+      if (method === 'direct' && attempt.start > 0) setTime(player, attempt.start);
+      player.play();
+    };
+    player
+      .replaceAsync(
+        local?.path
+          ? { uri: `file://${local.path}`, contentType: 'progressive', metadata: { title: info.title } }
+          : { uri: serverUrl(path), headers: serverHeaders(), contentType: 'progressive', metadata: { title: info.title } },
+      )
+      .then(() => {
+        if (cancelled) return;
+        // A download's seek index comes after its header (a fragmented MP4): a seek before the player has read it can
+        // leave it loading nothing, so a download seeks once it's ready.
+        if (!local || attempt.start <= 0 || player.status === 'readyToPlay') return begin();
+        waiting = player.addListener('statusChange', ({ status: next }) => {
+          if (next !== 'readyToPlay') return;
+          waiting?.remove();
+          if (!cancelled) begin();
+        });
+      });
+    return () => {
+      cancelled = true;
+      waiting?.remove();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt]);
+
+  /** The same stream again from where it got to (after a long pause, or when it broke off after playing). */
+  const restart = useCallback(() => setAttempt((a) => ({ ...a, start: positionRef.current })), []);
+  /** New audio, subtitles burned in or a size: planned afresh, from where it got to. */
+  const change = (options: Partial<Pick<Attempt, 'audioIndex' | 'burn' | 'quality' | 'angle'>>) =>
+    setAttempt((a) => ({ ...a, ...options, index: 0, start: positionRef.current }));
+
+  // A failure or a stall moves on to the next method, from where it got to.
+  const next = useCallback(
+    (reason: string) => {
+      setAttempt((a) => {
+        if (a.index + 1 >= planFor(a).methods.length) {
+          setFailed(reason);
+          return a;
+        }
+        return { ...a, index: a.index + 1, start: positionRef.current };
+      });
+    },
+    [planFor],
+  );
+  useEffect(() => {
+    if (status !== 'error') return;
+    // A stream that played and then broke off (the server let it go while the phone slept) starts again as it was.
+    if (started.current) restart();
+    else next(error?.message ?? 'This can’t be played on this phone.');
+  }, [status, error, next, restart]);
+  // Only before a stream first plays: buffering later isn't a reason to give it up.
+  useEffect(() => {
+    if (status === 'readyToPlay') started.current = true;
+    if (started.current) return;
+    const timer = setTimeout(() => next('The stream didn’t start.'), STALL_MS);
+    return () => clearTimeout(timer);
+  }, [status, attempt, next]);
+
+  // Progress: every 10 s while playing, on pause, when the app goes to the background, and on leaving. Once the end
+  // has been reported nothing more is sent, so a late report can't bring the resume point back.
+  const ended = useRef(false);
+  // A disc's other titles (its extras) keep no resume point: only its main title is the film.
+  const reportsProgress = playing ? playing.reportProgress : !disc || disc.isMain;
+  const report = useCallback(
+    async (end = false) => {
+      if (!reportsProgress || ended.current || (positionRef.current < 1 && !end)) return;
+      if (end) ended.current = true;
+      // A download's position is kept on the phone too, and sent when the server answers again.
+      if (local) {
+        await reportPosition(info.itemId, positionRef.current, end);
+        return;
+      }
+      await fetchClient
+        .POST('/api/playback/progress', {
+          body: { itemId: info.itemId, positionTicks: secondsToTicks(positionRef.current), ended: end },
+        })
+        .catch(() => undefined);
+    },
+    [info.itemId, local, reportsProgress],
+  );
+  useEffect(() => {
+    if (!isPlaying) {
+      void report();
+      return;
+    }
+    const timer = setInterval(() => void report(), PROGRESS_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [isPlaying, report]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => state !== 'active' && void report());
+    return () => sub.remove();
+  }, [report]);
+  // On leaving: the last report, then what shows progress (Home, the item page) is fetched again.
+  useEffect(() => () => void report().finally(() => queryClient.invalidateQueries()), [report, queryClient]);
+  useEffect(() => {
+    // The player also says it ended while it swaps its empty first source for the stream: only the end of a stream
+    // that played, near the end of the film, is the end.
+    const sub = player.addListener('playToEnd', () => {
+      if (!started.current || positionRef.current < Math.min(info.duration * 0.9, info.duration - 30)) return;
+      void report(true);
+      if (playingRef.current) playingRef.current.onEnded();
+      else if (nextEpisode) setUpNext('ended');
+      else router.back();
+    });
+    return () => sub.remove();
+  }, [player, report, info.duration, nextEpisode]);
+
+  // The system's Back on a disc's title goes back through the disc, as the Back button does.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!playingRef.current) return false;
+      playingRef.current.onBack(positionRef.current);
+      return true;
+    });
+    return () => sub.remove();
+  }, []);
+
+  // A disc keeps what the viewer picks (its menus and Resume see it); its own choice to start with isn't news to it.
+  const tracksTold = useRef(false);
+  const told = local ? (info.audio[localAudio]?.index ?? null) : attempt.audioIndex;
+  useEffect(() => {
+    if (!tracksTold.current) {
+      tracksTold.current = true;
+      return;
+    }
+    playingRef.current?.onTracks({
+      audio: told,
+      angle: attempt.angle,
+      subtitle: discSub ? { stream: discSub.stream, shown: !discSub.forcedOnly } : null,
+    });
+  }, [told, attempt.angle, discSub]);
+
+  useActivity({ player: session, itemId: info.itemId, paused: !isPlaying, method, position: () => positionRef.current });
+
+  // A long pause: the server lets the converted stream go, so play starts it again where it was.
+  const pausedAt = useRef<number | null>(null);
+  useEffect(() => {
+    pausedAt.current = isPlaying ? null : Date.now();
+  }, [isPlaying]);
+  function resume() {
+    const idle = pausedAt.current == null ? 0 : Date.now() - pausedAt.current;
+    if (method && isConverted(method) && idle > (method === 'transcode' ? TRANSCODE_LONG_PAUSE_MS : LONG_PAUSE_MS)) restart();
+    else player.play();
+  }
+
+  // An episode's intro and end credits (from chapters, else found by the server; asked again until it's done).
+  const segments = $api.useQuery(
+    'get',
+    '/api/files/{id}/segments',
+    { params: { path: { id: info.fileId } } },
+    { retry: false, enabled: !local && !disc, refetchInterval: (q) => (q.state.data && !q.state.data.complete ? 15_000 : false) },
+  );
+  const [savedSpans] = useState(() => (local ? savedSegments(local) : null));
+  const segmentData = local ? savedSpans : segments.data;
+  const intro = segmentData?.intro ?? null;
+  const inIntro = !!intro && position >= intro.start && position < intro.end - 1;
+  // Up next comes up when the end credits start (once, until playback goes back before them).
+  const credits = nextEpisode ? (segmentData?.credits?.start ?? null) : null;
+  const creditsShown = useRef(false);
+  useEffect(() => {
+    if (credits == null) return;
+    if (position < credits - 5) creditsShown.current = false;
+    else if (position >= credits && isPlaying && !creditsShown.current) {
+      creditsShown.current = true;
+      setUpNext('credits');
+    }
+  }, [position, credits, isPlaying]);
+  function playNext() {
+    if (!nextEpisode) return;
+    // From the credits the episode hasn't ended yet: it counts as watched.
+    void report(true).finally(() => router.replace({ pathname: '/play/[id]', params: { id: nextEpisode.id } }));
+  }
+
+  const cues = useSubtitleCues(info, subtitle, local);
+  // A disc's previews are of its main title.
+  const preview = usePreview(info.fileId, !disc || disc.isMain);
+  const discUnits = useDiscUnits({
+    fileId: info.fileId,
+    title: disc?.title ?? '',
+    angle: attempt.angle,
+    stream: disc ? (discSub?.stream ?? null) : null,
+    from: () => positionRef.current,
+    local,
+    trackKey: subtitleTracks.find((t) => t.discStream === discSub?.stream)?.key ?? null,
+  });
+  // Where the picture is on the screen (shown whole), for what's drawn over it.
+  // (A file on the phone has no current track, its one track is among those available once it's ready.)
+  const { videoTrack: changed } = useEvent(player, 'videoTrackChange', { videoTrack: player.videoTrack });
+  const videoTrack = changed ?? (status === 'readyToPlay' ? (player.videoTrack ?? player.availableVideoTracks[0]) : null);
+  const picture = videoTrack?.size.height
+    ? containRect(width, height, videoTrack.size.width / videoTrack.size.height)
+    : { x: 0, y: 0, width: 0, height: 0 };
+
+  // The controls hide after a few seconds without a touch while playing.
+  useEffect(() => {
+    if (!controls || !isPlaying || scrub != null || panel || upNext) return;
+    const timer = setTimeout(() => setControls(false), HIDE_CONTROLS_MS);
+    return () => clearTimeout(timer);
+  }, [controls, isPlaying, scrub, panel, upNext, touched]);
+
+  async function seek(target: number) {
+    setTouched((n) => n + 1);
+    const to = Math.min(Math.max(0, target), Math.max(0, info.duration - 1));
+    if (!method) return;
+    if (!isConverted(method)) {
+      setTime(player, to);
+      return;
+    }
+    let from = to;
+    if (needsKeyframe(method)) {
+      const { data } = await fetchClient.GET('/api/files/{id}/keyframe', {
+        params: { path: { id: info.fileId }, query: { t: to } },
+      });
+      if (data) from = data.time;
+    }
+    setAttempt((a) => ({ ...a, start: from }));
+  }
+
+  // Double taps on a side of the picture skip 10 s (the file as it is at once; a converted stream where they end).
+  const taps = useTapSeek({
+    width,
+    duration: info.duration,
+    position: () => positionRef.current,
+    immediate: !!method && !isConverted(method),
+    toggle: () => setControls((c) => !c),
+    // Controls that are up stay up while tapping; hidden ones stay hidden.
+    onStep: () => setTouched((n) => n + 1),
+    seek: (to) => void seek(to),
+  });
+
+  // A pick is kept for the show (for its next episodes, on any device) and for this phone (for anything else).
+  const keeping = useRef<Promise<unknown>>(Promise.resolve());
+  function chooseSubtitle(key: string | null) {
+    const track = key ? info.subtitles.find((t) => t.key === key) : undefined;
+    if (disc) {
+      // Drawn here: only what's drawn changes. Off leaves the disc's forced lines of the stream it was on.
+      if (!track) store('subtitles', 'off');
+      else if (track.language) store('subtitles', track.language);
+      setDiscSub((d) => (track?.discStream != null ? { stream: track.discStream, forcedOnly: false } : d && { ...d, forcedOnly: true }));
+      return;
+    }
+    if (info.kind === 'Episode' && info.seriesId) {
+      const choice: SubtitleChoice = choiceOf(track);
+      keeping.current = keeping.current
+        .then(() => fetchClient.POST('/api/playback/subtitles', { body: { itemId: info.itemId, choice } }))
+        .catch(() => undefined);
+    }
+    if (!track) store('subtitles', 'off');
+    else if (track.language) store('subtitles', track.language);
+    if (track && !track.text) {
+      // A picture subtitle: the server draws it in (a transcode from here).
+      setSubtitle(null);
+      if (attempt.burn !== track.key) change({ burn: track.key });
+      return;
+    }
+    setSubtitle(key);
+    if (attempt.burn) change({ burn: null });
+  }
+
+  /** Back: a disc's title goes back through the disc (it keeps where it was). */
+  function leave() {
+    if (playing) playing.onBack(positionRef.current);
+    else router.back();
+  }
+
+  if (failed || !method)
+    return <Failure message={failed ?? plan.reason ?? 'This can’t be played in the app.'} onBack={playing ? leave : undefined} />;
+
+  const shown = scrub ?? position;
+  const title = info.seriesTitle
+    ? `${info.seriesTitle} · ${[episodeLabel(info), info.title].filter(Boolean).join(' ')}`
+    : info.title;
+  const sides = { paddingLeft: insets.left + space.lg, paddingRight: insets.right + space.lg };
+  const subtitleShown = disc
+    ? discSub && !discSub.forcedOnly
+      ? (subtitleTracks.find((t) => t.discStream === discSub.stream)?.key ?? null)
+      : null
+    : (subtitle ?? attempt.burn);
+  // A download has its first angle only.
+  const angles = local ? 1 : (disc?.angles ?? 1);
+
+  const sections: Section[] =
+    panel === 'subtitles'
+      ? [
+          {
+            title: 'Subtitles',
+            options: [{ key: 'off', label: 'Off' }, ...subtitleTracks.map((t) => ({ key: t.key, label: t.label }))],
+            selected: subtitleShown ?? 'off',
+            onSelect: (key) => chooseSubtitle(key === 'off' ? null : key),
+          },
+        ]
+      : [
+          ...(info.audio.length > 1
+            ? [
+                {
+                  title: 'Audio',
+                  options: info.audio.map((a) => ({ key: String(a.index), label: a.label })),
+                  selected: local ? String(info.audio[localAudio]?.index) : String(attempt.audioIndex),
+                  onSelect: (key: string) => {
+                    if (!local) return change({ audioIndex: Number(key) });
+                    const i = info.audio.findIndex((a) => String(a.index) === key);
+                    if (setAudioTrack(player, i)) setLocalAudio(i);
+                  },
+                },
+              ]
+            : []),
+          ...(qualities.length
+            ? [
+                {
+                  title: 'Quality',
+                  options: [{ key: 'auto', label: 'Auto' }, ...qualities.map((q) => ({ key: q, label: `${q}p` }))],
+                  selected: attempt.quality,
+                  onSelect: (key: string) => {
+                    store('quality', key);
+                    change({ quality: key as Quality });
+                  },
+                },
+              ]
+            : []),
+          ...(angles > 1
+            ? [
+                {
+                  title: 'Angle',
+                  options: Array.from({ length: angles }, (_, i) => ({ key: String(i + 1), label: `Angle ${i + 1}` })),
+                  selected: String(attempt.angle),
+                  onSelect: (key: string) => change({ angle: Number(key) }),
+                },
+              ]
+            : []),
+        ];
+
+  return (
+    <Pressable style={styles.page} onPress={taps.onPress}>
+      {/* The video view never gets touches: as a native view it would take a finger's tap (one that moves a little) for
+          itself, and the controls wouldn't come back. */}
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls={false} contentFit="contain" />
+      </View>
+      {status !== 'readyToPlay' && (
+        <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
+          <Loading />
+        </View>
+      )}
+      {controls && (
+        <View style={[StyleSheet.absoluteFill, styles.overlay]}>
+          <View style={[styles.top, sides]}>
+            <Pressable onPress={leave} hitSlop={10} accessibilityLabel="Back">
+              <Ionicons name="chevron-back" size={26} color={colors.text} />
+            </Pressable>
+            <Text style={styles.title} numberOfLines={1}>
+              {title}
+            </Text>
+            {playing && (
+              <Pressable
+                onPress={() => {
+                  const at = positionRef.current;
+                  void report().finally(() => playing.onMenu(at));
+                }}
+                hitSlop={10}
+                style={styles.discMenu}
+                accessibilityLabel="Disc menu">
+                <MaterialIcons name="album" size={22} color={colors.text} />
+                <Text style={styles.discMenuText}>Disc menu</Text>
+              </Pressable>
+            )}
+            {subtitleTracks.length > 0 && (
+              <Pressable onPress={() => setPanel('subtitles')} hitSlop={10} accessibilityLabel="Subtitles">
+                <MaterialIcons name={subtitleShown ? 'closed-caption' : 'closed-caption-off'} size={26} color={colors.text} />
+              </Pressable>
+            )}
+            {(info.audio.length > 1 || qualities.length > 0 || angles > 1) && (
+              <Pressable onPress={() => setPanel('settings')} hitSlop={10} accessibilityLabel="Audio and quality">
+                <Ionicons name="settings-outline" size={24} color={colors.text} />
+              </Pressable>
+            )}
+          </View>
+          <View style={styles.middle}>
+            <Pressable onPress={() => seek(position - 10)} hitSlop={12} accessibilityLabel="Back 10 seconds">
+              <Ionicons name="play-back" size={30} color={colors.text} />
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                setTouched((n) => n + 1);
+                if (isPlaying) player.pause();
+                else resume();
+              }}
+              hitSlop={12}
+              accessibilityLabel={isPlaying ? 'Pause' : 'Play'}>
+              <Ionicons name={isPlaying ? 'pause' : 'play'} size={48} color={colors.text} />
+            </Pressable>
+            <Pressable onPress={() => seek(position + 30)} hitSlop={12} accessibilityLabel="Forward 30 seconds">
+              <Ionicons name="play-forward" size={30} color={colors.text} />
+            </Pressable>
+          </View>
+          <View style={[styles.bottom, sides]}>
+            <Text style={styles.time}>{clock(shown)}</Text>
+            <SeekBar
+              duration={info.duration}
+              position={shown}
+              chapters={info.chapters.map((c) => c.start)}
+              tip={scrub}
+              preview={preview}
+              onScrub={setScrub}
+              onSeek={(to) => {
+                setScrub(null);
+                seek(to);
+              }}
+            />
+            <Text style={styles.time}>{clock(info.duration)}</Text>
+          </View>
+        </View>
+      )}
+      <SubtitleOverlay cues={cues.cues} time={position} lifted={controls} />
+      {disc && discSub && info.video && (
+        <DiscSubtitles
+          {...discUnits}
+          time={position}
+          forcedOnly={discSub.forcedOnly}
+          picture={picture}
+          storage={{ width: info.video.width ?? 720, height: info.video.height ?? 576 }}
+        />
+      )}
+      {cues.error && <Text style={[styles.notice, { bottom: controls ? 72 : 20 }]}>{cues.error}</Text>}
+      {inIntro && !upNext && intro && (
+        <Pressable
+          style={[styles.skip, { bottom: controls ? 72 : 20, right: insets.right + space.xl }]}
+          onPress={() => seek(intro.end)}>
+          <Text style={styles.skipText}>Skip intro</Text>
+          <Ionicons name="play-skip-forward" size={16} color={colors.text} />
+        </Pressable>
+      )}
+      {upNext && nextEpisode && (
+        <UpNext
+          next={nextEpisode}
+          // Paused during the credits, the countdown waits too; once the episode has ended it runs.
+          paused={upNext === 'credits' && !isPlaying}
+          onPlay={playNext}
+          onCancel={() => (upNext === 'ended' ? router.back() : setUpNext(false))}
+        />
+      )}
+      {taps.streak && (
+        <View
+          style={[styles.skipped, taps.streak.side < 0 ? { left: insets.left + width / 12 } : { right: insets.right + width / 12 }]}
+          pointerEvents="none">
+          {taps.streak.side < 0 && <Ionicons name="play-back" size={18} color={colors.text} />}
+          <Text style={styles.skippedText}>{taps.streak.seconds} s</Text>
+          {taps.streak.side > 0 && <Ionicons name="play-forward" size={18} color={colors.text} />}
+        </View>
+      )}
+      {panel && <OptionsPanel sections={sections} onClose={() => setPanel(null)} />}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: '#000' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.md, padding: space.xl },
+  overlay: { backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'space-between' },
+  top: { flexDirection: 'row', alignItems: 'center', gap: space.lg, paddingTop: space.lg },
+  title: { color: colors.text, fontSize: text.title, fontWeight: '600', flex: 1 },
+  discMenu: { flexDirection: 'row', alignItems: 'center', gap: space.xs, height: 40 },
+  discMenuText: { color: colors.text, fontSize: text.body, fontWeight: '500' },
+  middle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 56 },
+  bottom: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingBottom: space.lg },
+  time: { color: colors.text, fontSize: text.small, fontVariant: ['tabular-nums'], minWidth: 44, textAlign: 'center' },
+  notice: { position: 'absolute', alignSelf: 'center', color: colors.danger, fontSize: text.small },
+  skip: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    height: 40,
+    paddingHorizontal: space.md,
+    borderRadius: radius,
+    backgroundColor: 'rgba(0,0,0,0.8)',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  skipText: { color: colors.text, fontSize: text.body, fontWeight: '500' },
+  skipped: {
+    position: 'absolute',
+    top: '50%',
+    marginTop: -20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    height: 40,
+    paddingHorizontal: space.md,
+    borderRadius: 20,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
+  skippedText: { color: colors.text, fontSize: text.body, fontWeight: '600', fontVariant: ['tabular-nums'] },
+});

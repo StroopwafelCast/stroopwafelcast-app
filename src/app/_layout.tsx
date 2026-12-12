@@ -69,6 +69,7 @@ export default function RootLayout() {
             <Stack.Screen name="account" options={{ presentation: 'modal' }} />
             <Stack.Screen name="link" />
             <Stack.Screen name="play/[id]" options={{ animation: 'fade', orientation: 'landscape' }} />
+            <Stack.Screen name="disc/[id]" options={{ animation: 'fade', orientation: 'landscape' }} />
           </Stack.Protected>
         </Stack>
       </ThemeProvider>
