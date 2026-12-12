@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -6,8 +6,10 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
+import { ApiError } from '@/api/client';
 import { startDownloads } from '@/lib/downloads';
 import { appTooOld } from '@/lib/features';
+import { checkReachable, watchReachable } from '@/lib/reachable';
 import { loadSession, refreshServer, useSession } from '@/lib/session';
 import { colors } from '@/theme';
 
@@ -15,6 +17,11 @@ SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
+  // A request that got no answer at all throws an Error (the server's answers come as its problem, or ApiError): is
+  // the server still there (offline mode)?
+  queryCache: new QueryCache({
+    onError: (error) => error instanceof Error && !(error instanceof ApiError) && void checkReachable(),
+  }),
 });
 
 const theme = {
@@ -34,7 +41,12 @@ export default function RootLayout() {
       });
     // Back to the front: the server may have been updated meanwhile (what it can do, the app it needs).
     const sub = AppState.addEventListener('change', (next) => next === 'active' && void refreshServer());
-    return () => sub.remove();
+    // The server answers again: the pages that couldn't load try again.
+    const stop = watchReachable(() => void queryClient.invalidateQueries());
+    return () => {
+      sub.remove();
+      stop();
+    };
   }, []);
 
   const oldApp = appTooOld(server, Constants.expoConfig?.version ?? '0');

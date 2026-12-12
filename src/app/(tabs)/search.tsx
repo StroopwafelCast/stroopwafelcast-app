@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { $api, type ImageRef } from '@/api/client';
-import { Loading, Muted } from '@/components/ui';
+import { Failed, Loading, Muted } from '@/components/ui';
 import { episodeLabel } from '@/lib/format';
 import { imageSource } from '@/lib/images';
 import { colors, controlHeight, radius, space, text } from '@/theme';
@@ -89,6 +89,8 @@ export default function Search() {
       </View>
       {q.length >= 2 && search.isPending ? (
         <Loading />
+      ) : search.isError ? (
+        <Failed error={search.error} onRetry={() => search.refetch()} />
       ) : (
         data && (
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">

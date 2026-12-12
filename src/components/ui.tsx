@@ -1,6 +1,9 @@
-import type { ReactNode, Ref } from 'react';
+import { router } from 'expo-router';
+import { type ReactNode, type Ref, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 
+import { downloadsAvailable } from '@/lib/downloads';
+import { checkReachable, useServerReachable } from '@/lib/reachable';
 import { colors, controlHeight, radius, space, text } from '@/theme';
 
 export function Heading({ children }: { children: ReactNode }) {
@@ -79,7 +82,29 @@ export function Loading() {
   );
 }
 
+/** Offline mode: the server doesn't answer, the downloads still play. */
+export function Offline() {
+  const [busy, setBusy] = useState(false);
+  const retry = () => {
+    setBusy(true);
+    void checkReachable().finally(() => setBusy(false));
+  };
+  return (
+    <View style={[styles.center, { gap: space.md }]}>
+      <Text style={styles.heading}>Can’t reach the server</Text>
+      {downloadsAvailable && <Text style={styles.body}>Your downloads still play.</Text>}
+      <View style={styles.actions}>
+        {downloadsAvailable && <Button title="Downloads" onPress={() => router.navigate('/downloads')} />}
+        <Button title="Try again" variant="secondary" busy={busy} onPress={retry} />
+      </View>
+    </View>
+  );
+}
+
+/** A page that couldn't load: why, or offline mode when the server doesn't answer. */
 export function Failed({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  const reachable = useServerReachable();
+  if (!reachable) return <Offline />;
   return (
     <View style={[styles.center, { gap: space.md }]}>
       <ErrorText>{error instanceof Error ? error.message : 'Something went wrong.'}</ErrorText>
@@ -110,6 +135,8 @@ export function EdgeProgress({ value }: { value: number | null | undefined }) {
 const styles = StyleSheet.create({
   heading: { color: colors.text, fontSize: text.title, fontWeight: '600' },
   muted: { color: colors.textMuted, fontSize: text.small },
+  body: { color: colors.textMuted, fontSize: text.body, textAlign: 'center' },
+  actions: { flexDirection: 'row', gap: space.sm },
   error: { color: colors.danger, fontSize: text.body, textAlign: 'center' },
   button: {
     height: controlHeight,
