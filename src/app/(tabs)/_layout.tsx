@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import type { ColorValue } from 'react-native';
 
+import { downloadsAvailable } from '@/lib/downloads';
 import { colors } from '@/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -28,6 +29,11 @@ export default function TabLayout() {
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home-outline') }} />
       <Tabs.Screen name="libraries" options={{ title: 'Libraries', tabBarIcon: icon('albums-outline') }} />
       <Tabs.Screen name="search" options={{ title: 'Search', tabBarIcon: icon('search-outline') }} />
+      {/* What's on the phone, also from older servers and without a connection; not where downloads don't work. */}
+      <Tabs.Screen
+        name="downloads"
+        options={{ title: 'Downloads', tabBarIcon: icon('download-outline'), href: downloadsAvailable ? undefined : null }}
+      />
     </Tabs>
   );
 }

@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { $api, type ItemDetail, type ItemSummary } from '@/api/client';
 import { Row, ThumbCard } from '@/components/cards';
+import { DownloadMark, GroupDownload, ItemDownload, useCanDownload } from '@/components/download-button';
 import { BackButton } from '@/components/top-bar';
 import { Button, EdgeProgress, Failed, Loading, Muted, ProgressBar } from '@/components/ui';
 import { episodeLabel, runtime, ticksToSeconds } from '@/lib/format';
@@ -53,14 +54,17 @@ function Episode({ episode }: { episode: ItemSummary }) {
             .filter(Boolean)
             .join('. ')}
         </Text>
-        <Muted>{runtime(episode.runtimeTicks)}</Muted>
+        <View style={styles.episodeFacts}>
+          <Muted>{runtime(episode.runtimeTicks)}</Muted>
+          <DownloadMark itemId={episode.id} />
+        </View>
         {!!episode.overview && <Muted lines={2}>{episode.overview}</Muted>}
       </View>
     </Pressable>
   );
 }
 
-function Seasons({ item }: { item: ItemDetail }) {
+function Seasons({ item, canDownload }: { item: ItemDetail; canDownload: boolean }) {
   const seasons = item.seasons ?? [];
   const nextSeason = item.playNext?.seasonNumber;
   const [chosen, setChosen] = useState(() => seasons.findIndex((s) => s.number === nextSeason));
@@ -75,6 +79,9 @@ function Seasons({ item }: { item: ItemDetail }) {
           </Pressable>
         ))}
       </ScrollView>
+      {canDownload && (
+        <GroupDownload title={`${item.title} · ${season.title}`} episodes={season.episodes} label="Download season" />
+      )}
       <View style={styles.episodes}>
         {season.episodes.map((episode) => (
           <Episode key={episode.id} episode={episode} />
@@ -90,6 +97,7 @@ export default function ItemPage() {
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const query = $api.useQuery('get', '/api/items/{id}', { params: { path: { id } } });
+  const canDownload = useCanDownload();
   const userData = $api.useMutation('put', '/api/items/{id}/user-data', {
     onSuccess: () => queryClient.invalidateQueries(),
   });
@@ -158,8 +166,18 @@ export default function ItemPage() {
             {item.kind !== 'Season' && item.kind !== 'Extra' && (
               <Toggle on={item.isFavorite} icon="heart" offIcon="heart-outline" label="Favourite" onPress={() => set({ isFavorite: !item.isFavorite })} />
             )}
+            {canDownload && (item.kind === 'Movie' || item.kind === 'Episode') && <ItemDownload item={item} />}
           </View>
 
+          {canDownload && isSeries && (
+            <View style={{ marginHorizontal: -space.lg }}>
+              <GroupDownload
+                title={item.title}
+                episodes={(item.seasons ?? []).flatMap((season) => season.episodes)}
+                label="Download series"
+              />
+            </View>
+          )}
           {!!item.tagline && <Text style={styles.tagline}>{item.tagline}</Text>}
           {!!item.overview && <Text style={styles.overview}>{item.overview}</Text>}
           {item.collections.map((c) => (
@@ -170,7 +188,7 @@ export default function ItemPage() {
           ))}
         </View>
 
-        {isSeries && <Seasons item={item} />}
+        {isSeries && <Seasons item={item} canDownload={canDownload} />}
 
         <View style={{ marginTop: space.xl, gap: space.xl }}>
           <Row
@@ -227,6 +245,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   episodeTitle: { color: colors.text, fontSize: text.body },
+  episodeFacts: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   person: { width: 84, gap: 2 },
   face: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.card, overflow: 'hidden', marginBottom: 2 },
   personName: { color: colors.text, fontSize: text.small },

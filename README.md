@@ -39,7 +39,8 @@ What works now, and what's planned, roughly in order.
 - [ ] Quality that follows the connection, from a speed test
 - [ ] A first release: versioned APKs on GitHub's releases page
 - [ ] Background play and picture-in-picture
-- [ ] Downloads, to watch without a connection
+- [x] Downloads, to watch without a connection: a film, an episode, a season or a series, at a quality picked each
+  time and remembered as a ceiling (Wi-Fi only unless allowed)
 - [ ] iPhone
 - [ ] Tablets
 - [ ] The Play Store

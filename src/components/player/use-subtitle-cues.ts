@@ -1,16 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { fetchClient, type PlaybackInfo, serverHeaders, serverUrl } from '@/api/client';
+import type { Download } from '@/lib/download-state';
+import { savedSubtitle } from '@/lib/downloads';
 import { type Cue, parseVtt } from '@/lib/subtitles';
 
 /**
  * A text subtitle's cues, as on the web: an embedded track is asked for first (the server extracts it), then its WebVTT
  * is fetched, and fetched again while the server says it isn't complete.
  */
-export function useSubtitleCues(info: PlaybackInfo, key: string | null): { cues: Cue[]; error: string | null } {
+export function useSubtitleCues(info: PlaybackInfo, key: string | null, local?: Download): { cues: Cue[]; error: string | null } {
   const [loaded, setLoaded] = useState<{ key: string; cues: Cue[]; error: string | null } | null>(null);
+  // A download's subtitles were saved beside it.
+  const saved = useMemo(() => {
+    if (!local || !key) return null;
+    const vtt = savedSubtitle(local, key);
+    return vtt == null ? { key, cues: [], error: 'These subtitles weren’t downloaded.' } : { key, cues: parseVtt(vtt), error: null };
+  }, [local, key]);
   useEffect(() => {
-    if (!key) return;
+    if (!key || local) return;
     const track = info.subtitles.find((t) => t.key === key);
     if (!track) return;
     let cancelled = false;
@@ -40,6 +48,7 @@ export function useSubtitleCues(info: PlaybackInfo, key: string | null): { cues:
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [info, key]);
+  }, [info, key, local]);
+  if (saved) return saved;
   return loaded && loaded.key === key ? loaded : { cues: [], error: null };
 }

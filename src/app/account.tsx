@@ -3,12 +3,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { $api, fetchClient, type Me } from '@/api/client';
 import { BackButton } from '@/components/top-bar';
 import { Button, Muted } from '@/components/ui';
+import { downloadsAvailable, mobileDataAllowed, setMobileData } from '@/lib/downloads';
 import { useFeature } from '@/lib/features';
 import { userImageSource } from '@/lib/images';
 import { leaveServer, signedOut, useSession } from '@/lib/session';
@@ -55,11 +57,31 @@ export default function Account() {
             onPress={() => router.push('/link')}
           />
         )}
+        {downloadsAvailable && <MobileData />}
         <Button title="Sign out" onPress={signOut} />
         <Button title="Change server" variant="secondary" onPress={changeServer} />
         <Muted>StroopwafelCast app {Constants.expoConfig?.version}</Muted>
       </View>
     </SafeAreaView>
+  );
+}
+
+/** Downloads over mobile data, or only on Wi-Fi (the default). */
+function MobileData() {
+  const [on, setOn] = useState(mobileDataAllowed);
+  return (
+    <View style={styles.setting}>
+      <Text style={styles.settingText}>Download over mobile data</Text>
+      <Switch
+        value={on}
+        onValueChange={(next) => {
+          setOn(next);
+          setMobileData(next);
+        }}
+        trackColor={{ true: colors.accent, false: colors.muted }}
+        thumbColor={colors.text}
+      />
+    </View>
   );
 }
 
@@ -89,6 +111,8 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   who: { flex: 1, gap: 2 },
+  setting: { height: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  settingText: { color: colors.text, fontSize: text.body },
   avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, backgroundColor: colors.muted },
   initial: { alignItems: 'center', justifyContent: 'center' },
   initialText: { color: colors.text, fontSize: text.title, fontWeight: '600' },
