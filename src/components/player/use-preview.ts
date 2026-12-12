@@ -10,12 +10,12 @@ import type { Preview } from './seek-bar';
  * the video to the front of the server's pass). Its sheets are fetched ahead, so a thumbnail shows as soon as it's asked
  * for. No content: it gets none.
  */
-export function usePreview(fileId: string): Preview | undefined {
+export function usePreview(fileId: string, enabled = true): Preview | undefined {
   const query = $api.useQuery(
     'get',
     '/api/files/{id}/trickplay',
     { params: { path: { id: fileId } } },
-    { retry: false, refetchInterval: (q) => (q.state.data && q.state.data.count < q.state.data.total ? 15_000 : false) },
+    { retry: false, enabled, refetchInterval: (q) => (q.state.data && q.state.data.count < q.state.data.total ? 15_000 : false) },
   );
   const info = query.data;
   const asked = useRef(new Set<string>());
