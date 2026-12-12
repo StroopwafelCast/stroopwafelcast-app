@@ -8,14 +8,25 @@ import {
   ALL_DOWNLOAD_QUALITIES,
   asDownloadQuality,
   defaultQuality,
-  downloadChoices,
   type DownloadQuality,
   estimatedBytes,
+  groupBytes,
+  type ItemSizes,
   nextCeiling,
   qualityLabel,
 } from '@/lib/download-quality';
 import { describe, type Download, isActive } from '@/lib/download-state';
-import { addDownloads, downloadsAvailable, removeDownload, retryDownload, useDownload, useDownloads } from '@/lib/downloads';
+import {
+  addDownloads,
+  downloadsAvailable,
+  downloadSizes,
+  itemChoices,
+  removeDownload,
+  retryDownload,
+  updateDownload,
+  useDownload,
+  useDownloads,
+} from '@/lib/downloads';
 import { useFeature } from '@/lib/features';
 import { ticksToSeconds } from '@/lib/format';
 import { store, stored } from '@/lib/preferences';
@@ -43,10 +54,19 @@ function showProblems(problems: string[]) {
   if (problems.length) Alert.alert('Not downloaded', problems.slice(0, 5).join('\n'));
 }
 
-/** What a download's existing entry offers: remove it, or retry it when it failed. */
+/** What a download's existing entry offers: remove it, retry it when it failed, update it when the server's is newer. */
 export function manage(d: Download) {
   const remove = { text: d.state === 'done' ? 'Remove' : 'Stop and remove', style: 'destructive' as const, onPress: () => removeDownload(d.key) };
-  const buttons = d.state === 'failed' ? [{ text: 'Retry', onPress: () => retryDownload(d.key) }, remove] : [remove];
+  const update = {
+    text: 'Update',
+    onPress: () => void updateDownload(d.key).then((problem) => problem && Alert.alert('Not updated', problem)),
+  };
+  const buttons =
+    d.state === 'failed'
+      ? [{ text: 'Retry', onPress: () => retryDownload(d.key) }, remove]
+      : d.state === 'done' && d.outdated
+        ? [update, remove]
+        : [remove];
   Alert.alert(d.title, describe(d), [...buttons, { text: 'Cancel', style: 'cancel' }]);
 }
 
@@ -68,31 +88,43 @@ function Toggle({ icon, label, color = colors.text, busy, onPress }: {
 /** A film's or an episode's Download, next to Played and Favourite. */
 export function ItemDownload({ item }: { item: ItemDetail }) {
   const download = useDownload(item.id);
-  const [sheet, setSheet] = useState<{ info: PlaybackInfo; options: QualityOption[]; initial: DownloadQuality } | null>(null);
+  const [sheet, setSheet] = useState<{
+    info: PlaybackInfo;
+    sizes: ItemSizes | null;
+    options: QualityOption[];
+    initial: DownloadQuality;
+  } | null>(null);
   const [opening, setOpening] = useState(false);
 
   async function open() {
     setOpening(true);
-    const info = await playbackOf(item.id);
+    const [info, sizes] = await Promise.all([playbackOf(item.id), downloadSizes([item.id])]);
     setOpening(false);
     if (!info) return Alert.alert('Not downloaded', 'The server didn’t answer.');
-    const choices = downloadChoices(info);
+    const itemSizes = sizes?.get(item.id) ?? null;
+    const { choices, predicted } = itemChoices(info, itemSizes);
     const size = item.files.find((f) => f.id === info.fileId)?.size ?? null;
     setSheet({
       info,
+      sizes: itemSizes,
       initial: defaultQuality(ceiling(), choices),
-      options: choices.map((q) => ({ quality: q, label: qualityLabel(q, info.video), bytes: estimatedBytes(q, info.duration, size) })),
+      options: choices.map((q): QualityOption => {
+        const bytes = predicted(q);
+        if (bytes != null) return { quality: q, label: qualityLabel(q, info.video), bytes, size: q === 'original' && bytes === size ? 'exact' : 'about' };
+        return { quality: q, label: qualityLabel(q, info.video), bytes: estimatedBytes(q, info.duration, size), size: q === 'original' ? 'exact' : 'upTo' };
+      }),
     });
   }
 
   if (download) {
     const done = download.state === 'done';
     const failed = download.state === 'failed';
+    const outdated = done && !!download.outdated;
     return (
       <Toggle
-        icon={done ? 'checkmark-done-circle' : failed ? 'alert-circle-outline' : 'arrow-down-circle-outline'}
-        color={done ? colors.accent : failed ? colors.danger : colors.text}
-        label={done ? 'Downloaded' : failed ? 'Failed' : progressLabel(download)}
+        icon={outdated ? 'refresh-circle-outline' : done ? 'checkmark-done-circle' : failed ? 'alert-circle-outline' : 'arrow-down-circle-outline'}
+        color={outdated ? colors.text : done ? colors.accent : failed ? colors.danger : colors.text}
+        label={outdated ? 'Update' : done ? 'Downloaded' : failed ? 'Failed' : progressLabel(download)}
         onPress={() => manage(download)}
       />
     );
@@ -109,7 +141,7 @@ export function ItemDownload({ item }: { item: ItemDetail }) {
           onDownload={(q) => {
             rememberPick(q, sheet.initial);
             setSheet(null);
-            showProblems(addDownloads([{ info: sheet.info, image: item.primary }], q));
+            showProblems(addDownloads([{ info: sheet.info, image: item.primary, sizes: sheet.sizes }], q));
           }}
         />
       )}
@@ -119,8 +151,7 @@ export function ItemDownload({ item }: { item: ItemDetail }) {
 
 /** "34%" while it moves. */
 function progressLabel(d: Download): string {
-  if (d.state === 'downloading' && !d.waiting) return `${Math.floor(d.progress * 100)}%`;
-  if (d.state === 'preparing' && !d.waiting) return `${Math.floor(d.progress * 100)}%`;
+  if (d.state === 'downloading' && (!d.waiting || (d.waiting === 'server' && d.progress > 0))) return `${Math.floor(d.progress * 100)}%`;
   return 'Waiting';
 }
 
@@ -128,7 +159,8 @@ function progressLabel(d: Download): string {
 export function GroupDownload({ title, episodes, label }: { title: string; episodes: ItemSummary[]; label: string }) {
   const { server } = useSession();
   const list = useDownloads();
-  const [sheet, setSheet] = useState(false);
+  const [sheet, setSheet] = useState<{ sizes: Map<string, ItemSizes> | null } | null>(null);
+  const [opening, setOpening] = useState(false);
   const [adding, setAdding] = useState(false);
   const missing = episodes.filter(
     (e) => !e.isMissing && !list.some((d) => d.itemId === e.id && d.serverId === server?.id),
@@ -140,19 +172,43 @@ export function GroupDownload({ title, episodes, label }: { title: string; episo
     allThere &&
     episodes.every((e) => e.isMissing || list.some((d) => d.itemId === e.id && d.serverId === server?.id && d.state === 'done'));
 
+  async function open() {
+    setOpening(true);
+    const sizes = await downloadSizes(missing.map((e) => e.id));
+    setOpening(false);
+    setSheet({ sizes });
+  }
+
+  // With the server's predictions: each episode at the choice the quality starts it on, and only the qualities that
+  // convert any episode. Without: the cap's "up to" for every quality.
+  const sized = sheet?.sizes ? missing.map((e) => sheet.sizes?.get(e.id)).filter((s): s is ItemSizes => !!s) : null;
+  const options: QualityOption[] = sized
+    ? ALL_DOWNLOAD_QUALITIES.flatMap((q): QualityOption[] => {
+        const { bytes, converts } = groupBytes(sized, q);
+        if (q !== 'original' && !converts) return [];
+        return [{ quality: q, label: q === 'original' ? 'Original' : qualityLabel(q), bytes, size: q === 'original' ? 'exact' : 'about' }];
+      })
+    : ALL_DOWNLOAD_QUALITIES.map((q) => ({
+        quality: q,
+        label: q === 'original' ? 'Original' : qualityLabel(q),
+        bytes: q === 'original' ? null : estimatedBytes(q, seconds),
+        size: 'upTo' as const,
+      }));
+  const initial = defaultQuality(ceiling(), options.map((o) => o.quality));
+
   async function add(q: DownloadQuality) {
-    rememberPick(q, ceiling());
+    rememberPick(q, initial);
     setAdding(true);
-    const items: { info: PlaybackInfo; image?: ImageRef | null }[] = [];
+    const items: { info: PlaybackInfo; image?: ImageRef | null; sizes?: ItemSizes | null }[] = [];
     const problems: string[] = [];
     for (const e of missing) {
       const info = await playbackOf(e.id);
-      if (info) items.push({ info, image: e.primary });
+      if (info) items.push({ info, image: e.primary, sizes: sheet?.sizes?.get(e.id) });
       else problems.push(`${e.title}: the server didn’t answer.`);
     }
     problems.push(...addDownloads(items, q));
     setAdding(false);
-    setSheet(false);
+    setSheet(null);
     showProblems(problems);
   }
 
@@ -160,29 +216,29 @@ export function GroupDownload({ title, episodes, label }: { title: string; episo
   return (
     <>
       <Pressable
-        onPress={() => !allThere && setSheet(true)}
+        onPress={() => !allThere && !opening && void open()}
         disabled={allThere}
         style={({ pressed }) => [styles.group, pressed && { opacity: 0.7 }]}
         accessibilityRole="button">
-        <Ionicons
-          name={allDone ? 'checkmark-done-circle' : allThere ? 'arrow-down-circle-outline' : 'download-outline'}
-          size={18}
-          color={allDone ? colors.accent : colors.text}
-        />
+        {opening ? (
+          <ActivityIndicator size={18} color={colors.text} />
+        ) : (
+          <Ionicons
+            name={allDone ? 'checkmark-done-circle' : allThere ? 'arrow-down-circle-outline' : 'download-outline'}
+            size={18}
+            color={allDone ? colors.accent : colors.text}
+          />
+        )}
         <Text style={styles.groupText}>{allDone ? 'Downloaded' : allThere ? 'Downloading' : label}</Text>
       </Pressable>
       {sheet && (
         <DownloadSheet
           title={title}
           detail={`${missing.length} ${missing.length === 1 ? 'episode' : 'episodes'}`}
-          options={ALL_DOWNLOAD_QUALITIES.map((q) => ({
-            quality: q,
-            label: q === 'original' ? 'Original' : qualityLabel(q),
-            bytes: q === 'original' ? null : estimatedBytes(q, seconds),
-          }))}
-          initial={ceiling()}
+          options={options}
+          initial={initial}
           busy={adding}
-          onClose={() => !adding && setSheet(false)}
+          onClose={() => !adding && setSheet(null)}
           onDownload={(q) => void add(q)}
         />
       )}

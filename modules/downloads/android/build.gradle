@@ -11,5 +11,16 @@ android {
   defaultConfig {
     versionCode 1
     versionName "1.0.0"
+    consumerProguardFiles "proguard-rules.pro"
   }
+  testOptions {
+    unitTests.returnDefaultValues = true
+  }
+}
+
+dependencies {
+  // Before Android 14 the transfers run in a WorkManager worker (Background.kt).
+  implementation "androidx.work:work-runtime:2.10.0"
+  implementation "androidx.core:core:1.13.1"
+  testImplementation "junit:junit:4.13.2"
 }

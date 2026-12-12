@@ -1,14 +1,33 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { useSyncExternalStore } from 'react';
-import { AppState } from 'react-native';
+import { AppState, PermissionsAndroid, Platform } from 'react-native';
 
 import { fetchClient, type ImageRef, type PlaybackInfo, type Schemas, serverHeaders, serverUrl } from '@/api/client';
 import { mediaCapabilities } from '../../modules/media-caps';
 import { transfers } from '../../modules/downloads';
 import { downloadPlan } from './download-plan';
-import { defaultQuality, downloadChoices, type DownloadQuality, estimatedBytes } from './download-quality';
-import { afterJob, afterTransfer, type Download, isActive, retried } from './download-state';
+import {
+  defaultQuality,
+  downloadChoices,
+  type DownloadQuality,
+  estimatedBytes,
+  type ItemSizes,
+  plannedBytes,
+  worthChoices,
+} from './download-quality';
+import {
+  afterJob,
+  afterTransfer,
+  type Download,
+  isActive,
+  isConverted,
+  retried,
+  type Sample,
+  secondsLeft,
+  upgraded,
+} from './download-state';
 import { imagePath } from './images';
+import { playableAudioCodecs } from './plan';
 import { store, stored } from './preferences';
 import { session } from './session';
 import { secondsToTicks } from './format';
@@ -16,8 +35,10 @@ import { secondsToTicks } from './format';
 /**
  * Films and episodes on the phone (docs/downloads.md in the server, README here). The list is kept in the app's
  * documents as JSON, each download's extras (its playback info, Skip intro's segments, text subtitles, pictures) in a
- * folder of its own; the video goes through the phone's download service (modules/downloads) into its own folder. While
- * the app is open a runner moves each one along: the server's conversion, the transfer, the extras.
+ * folder of its own; the video comes through the phone's own downloader (modules/downloads) into its own folder, a
+ * server conversion while ffmpeg writes it. While the app is open a runner moves each one along: asking the server for
+ * the conversion, following the transfer (one progress bar: the film on the phone), saving the extras. It also checks
+ * now and then whether the server's files changed since they were downloaded (outdated).
  */
 
 /** Whether downloads work on this phone (the native module is Android's for now). */
@@ -57,7 +78,17 @@ function load() {
   if (state.loaded) return;
   try {
     const file = new File(Paths.document, LIST);
-    state = { loaded: true, list: file.exists ? (JSON.parse(file.textSync()) as Download[]) : [] };
+    const list = file.exists ? (JSON.parse(file.textSync()) as Download[]) : [];
+    // Downloads an earlier version left with Android's DownloadManager: stopped there, started over here.
+    const legacy = list.filter((d) => d.transfer != null && d.state !== 'done').map((d) => d.transfer!);
+    if (legacy.length) {
+      try {
+        transfers?.cancelLegacy(legacy);
+      } catch {
+        // Gone already.
+      }
+    }
+    state = { loaded: true, list: list.map(upgraded) };
   } catch {
     state = { loaded: true, list: [] };
   }
@@ -127,23 +158,46 @@ export function savedSubtitle(d: Download, key: string): string | null {
 
 export const mobileDataAllowed = () => stored('downloadMobileData', 'off') === 'on';
 
-/**
- * Allows or stops downloading over mobile data. The phone's download service fixes this per transfer, so the ones not
- * finished start again with the new setting (what they had is lost; most were waiting).
- */
+/** Allows or stops downloading over mobile data: the downloader then waits for the network that's allowed. */
 export function setMobileData(on: boolean) {
   store('downloadMobileData', on ? 'on' : 'off');
-  for (const d of state.list)
-    if (d.state === 'downloading' && d.transfer != null) {
-      transfers?.cancel(d.transfer);
-      update(d.key, (x) => ({ ...x, state: 'ready', transfer: null, bytes: 0 }));
-    }
+  transfers?.setAllowMetered(on);
   void tick();
 }
 
 // ---- Adding and removing -----------------------------------------------------------------------
 
-export type ToDownload = { info: PlaybackInfo; image?: ImageRef | null };
+/** What the server predicts each item's download comes to, by item id; null when it doesn't say (an older server). */
+export async function downloadSizes(itemIds: string[]): Promise<Map<string, ItemSizes> | null> {
+  const caps = mediaCapabilities();
+  const sizes = new Map<string, ItemSizes>();
+  for (let i = 0; i < itemIds.length; i += 1000) {
+    const { data } = await fetchClient
+      .POST('/api/downloads/sizes', {
+        body: { itemIds: itemIds.slice(i, i + 1000), playableAudio: caps ? playableAudioCodecs(caps) : null },
+      })
+      .catch(() => ({ data: undefined }));
+    if (!data) return null;
+    for (const s of data) sizes.set(s.itemId, s);
+  }
+  return sizes;
+}
+
+/**
+ * The choices worth offering for an item and what each comes to: the server's prediction where it has one (a smaller
+ * size about as big as the original is left out), else the cap's "up to".
+ */
+export function itemChoices(info: PlaybackInfo, sizes: ItemSizes | null | undefined) {
+  const caps = mediaCapabilities();
+  const predicted = (q: DownloadQuality) => {
+    if (!sizes || sizes.fileId !== info.fileId) return null;
+    const plan = downloadPlan(info, caps, q);
+    return plan.kind === 'none' ? null : plannedBytes(plan, sizes);
+  };
+  return { choices: worthChoices(downloadChoices(info), predicted), predicted };
+}
+
+export type ToDownload = { info: PlaybackInfo; image?: ImageRef | null; sizes?: ItemSizes | null };
 
 /**
  * Queues items at a quality: each at the choice the quality starts it on (the original when it's smaller, see
@@ -156,10 +210,11 @@ export function addDownloads(items: ToDownload[], quality: DownloadQuality): str
   const caps = mediaCapabilities();
   const problems: string[] = [];
   const added: Download[] = [];
-  for (const { info, image } of items) {
+  for (const { info, image, sizes } of items) {
     const key = `${server.id}:${info.itemId}`;
     if (state.list.some((d) => d.key === key)) continue;
-    const q = defaultQuality(quality, downloadChoices(info));
+    const { choices, predicted } = itemChoices(info, sizes);
+    const q = defaultQuality(quality, choices);
     const plan = downloadPlan(info, caps, q);
     if (plan.kind === 'none') {
       problems.push(`${info.title}: ${plan.reason}`);
@@ -182,8 +237,10 @@ export function addDownloads(items: ToDownload[], quality: DownloadQuality): str
       plan,
       state: 'queued',
       progress: 0,
-      total: q === 'original' ? null : estimatedBytes(q, info.duration),
+      total: predicted(q) ?? (q === 'original' ? null : estimatedBytes(q, info.duration)),
       addedAt: Date.now(),
+      // A server older than versions leaves it out (read as possibly missing).
+      version: (info.version as string | undefined) ?? null,
     };
     try {
       const folder = folderOf(d);
@@ -196,9 +253,26 @@ export function addDownloads(items: ToDownload[], quality: DownloadQuality): str
     pictures.set(key, { image: image ?? (info.kind === 'Episode' ? null : info.poster), poster: info.kind === 'Episode' ? info.poster : null });
     added.push(d);
   }
-  if (added.length) set([...state.list, ...added]);
+  if (added.length) {
+    set([...state.list, ...added]);
+    void askForNotifications();
+  }
   void tick();
   return problems;
+}
+
+/**
+ * The downloader's notification needs Android 13's permission: asked for with the first download. Refused, downloads
+ * still go on (without it).
+ */
+async function askForNotifications() {
+  if (Platform.OS !== 'android' || Platform.Version < 33 || stored('downloadNotificationsAsked', '') === 'yes') return;
+  store('downloadNotificationsAsked', 'yes');
+  try {
+    await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+  } catch {
+    // No dialog: downloads go on without the notification.
+  }
 }
 
 /** Pictures to save once a download is done (the item's own, and its series' poster). */
@@ -208,7 +282,8 @@ const pictures = new Map<string, { image: ImageRef | null | undefined; poster: I
 export function removeDownload(key: string) {
   const d = state.list.find((x) => x.key === key);
   if (!d) return;
-  if (d.transfer != null) transfers?.cancel(d.transfer);
+  transfers?.cancel(d.key);
+  samples.delete(d.key);
   if (d.job) void fetchClient.DELETE('/api/downloads/{download}', { params: { path: { download: d.job } } }).catch(() => undefined);
   try {
     transfers?.delete(fileName(d));
@@ -223,6 +298,34 @@ export function removeDownload(key: string) {
 export function retryDownload(key: string) {
   update(key, retried);
   void tick();
+}
+
+/**
+ * Downloads an outdated download again from the server's newer file, at the quality it had: the old copy goes first.
+ * Returns why it couldn't, or null.
+ */
+export async function updateDownload(key: string): Promise<string | null> {
+  const d = state.list.find((x) => x.key === key);
+  if (!d) return null;
+  const { data } = await fetchClient
+    .GET('/api/items/{id}/playback', { params: { path: { id: d.itemId } } })
+    .catch(() => ({ data: undefined }));
+  if (!data) return 'The server can’t be reached.';
+  const sizes = (await downloadSizes([d.itemId]))?.get(d.itemId);
+  const image = pictures.get(key)?.image;
+  removeDownload(key);
+  return addDownloads([{ info: data, image, sizes }], d.quality)[0] ?? null;
+}
+
+/**
+ * Marks a download outdated or not, from a version the server gave just now (the player's playback info); none (an
+ * older server) changes nothing.
+ */
+export function sawVersion(key: string, version: string | null | undefined) {
+  const d = state.list.find((x) => x.key === key);
+  if (!d?.version || version == null) return;
+  const outdated = version !== d.version;
+  if (!!d.outdated !== outdated) update(key, (x) => ({ ...x, outdated }));
 }
 
 // ---- Watching offline --------------------------------------------------------------------------
@@ -246,8 +349,8 @@ export async function reportPosition(itemId: string, seconds: number, ended: boo
 
 const fileName = (d: Download) => `${d.serverId}-${d.itemId}.mp4`;
 
-/** When each conversion was last asked about (they're asked every 5 s, transfers every second). */
-const lastAsked = new Map<string, number>();
+/** Each moving download's recent progress, for the time left. */
+const samples = new Map<string, Sample[]>();
 let running = false;
 let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -260,35 +363,38 @@ async function tick() {
   try {
     const mine = () => state.list.filter((d) => d.serverId === server.id);
     await sendPositions(mine());
-    for (const d of mine().filter((x) => x.state === 'queued' || x.state === 'preparing')) await ask(d);
-    for (const d of mine().filter((x) => x.state === 'ready')) start(d);
-    const moving = mine().filter((x) => x.state === 'downloading' && x.transfer != null);
+    for (const d of mine().filter((x) => x.state === 'queued')) await begin(d);
+    const moving = mine().filter((x) => x.state === 'downloading');
     if (moving.length) {
-      const found = transfers.query(moving.map((d) => d.transfer!));
-      const allowMetered = mobileDataAllowed();
-      for (const d of moving) update(d.key, (x) => afterTransfer(x, found.find((t) => t.id === d.transfer), allowMetered));
+      const found = transfers.query(moving.map((d) => d.key));
+      const now = Date.now();
+      for (const d of moving) {
+        update(d.key, (x) => {
+          const next = afterTransfer(x, found.find((t) => t.key === d.key));
+          // Failed: the downloader forgets it, so Retry starts afresh.
+          if (next.state === 'failed') transfers?.forget(d.key);
+          if (next.state !== 'downloading' || next.waiting === 'wifi' || next.waiting === 'network') {
+            samples.delete(d.key);
+            return { ...next, left: null };
+          }
+          const list = [...(samples.get(d.key) ?? []), { at: now, progress: next.progress }].filter((s) => now - s.at <= 60_000);
+          samples.set(d.key, list);
+          return { ...next, left: secondsLeft(list, now) };
+        });
+      }
     }
     for (const d of mine().filter((x) => x.state === 'finishing')) await finish(d);
+    await checkVersions(mine());
   } finally {
     running = false;
   }
 }
 
-/** Asks the server for the conversion (again, when it lost it), or about it. A file as it is needs none. */
-async function ask(d: Download) {
+/** Starts a download: a file as it is straight away, a conversion once the server has it (asked for again if lost). */
+async function begin(d: Download) {
   if (d.plan.kind === 'file') {
-    update(d.key, (x) => ({ ...x, state: 'ready' }));
+    transfer(d, `/api/files/${d.fileId}/stream`);
     return;
-  }
-  if (d.state === 'preparing' && Date.now() - (lastAsked.get(d.key) ?? 0) < 5000) return;
-  lastAsked.set(d.key, Date.now());
-  if (d.job && d.state === 'preparing') {
-    const { data, response } = await fetchClient
-      .GET('/api/downloads/{download}', { params: { path: { download: d.job } } })
-      .catch(() => ({ data: undefined, response: undefined }));
-    if (response?.ok && data) update(d.key, (x) => afterJob(x, data));
-    else if (response?.status === 404) update(d.key, (x) => afterJob(x, null));
-    return; // offline or another error: ask again later
   }
   const { data, error, response } = await fetchClient
     .POST('/api/files/{id}/downloads', {
@@ -296,46 +402,43 @@ async function ask(d: Download) {
       body: { height: d.plan.height, aacTracks: d.plan.aacTracks },
     })
     .catch(() => ({ data: undefined, error: undefined, response: undefined }));
-  if (response?.ok && data) update(d.key, (x) => afterJob(x, data));
-  else if (response && response.status >= 400 && response.status < 500)
+  if (response?.ok && data) {
+    const next = afterJob(d, data);
+    update(d.key, () => next);
+    if (next.state === 'downloading') transfer(next, `/api/downloads/${encodeURIComponent(data.id)}/file`);
+  } else if (response && response.status >= 400 && response.status < 500) {
     update(d.key, (x) => ({ ...x, state: 'failed', message: (error as { title?: string } | undefined)?.title ?? 'The server refused it.' }));
+  }
+  // Offline or another error: asked again on the next tick.
 }
 
-/** Hands the file to the phone's download service, when there's room for it. */
-function start(d: Download) {
+/** Hands it to the phone's downloader (which carries on with what it has of it), when there's room for it. */
+function transfer(d: Download, path: string) {
   if (!transfers) return;
-  if (d.total && transfers.freeSpace() < d.total + 200_000_000) {
+  // A prediction may come out a little over: room for 15% more.
+  if (!d.bytes && d.total && transfers.freeSpace() < d.total * 1.15 + 200_000_000) {
     update(d.key, (x) => ({ ...x, state: 'failed', message: 'Not enough space on this phone.' }));
     return;
   }
-  const path = d.plan.kind === 'file' ? `/api/files/${d.fileId}/stream` : `/api/downloads/${d.job}/file`;
   try {
-    const id = transfers.enqueue({
+    transfers.start({
+      key: d.key,
       url: serverUrl(path),
       headers: serverHeaders(),
       fileName: fileName(d),
       title: d.seriesTitle ? `${d.seriesTitle} · ${d.title}` : d.title,
-      allowMetered: mobileDataAllowed(),
+      growing: isConverted(d),
+      duration: d.duration,
     });
-    update(d.key, (x) => ({ ...x, state: 'downloading', transfer: id, progress: 0, bytes: 0, waiting: null }));
+    update(d.key, (x) => ({ ...x, state: 'downloading' }));
   } catch (e) {
     update(d.key, (x) => ({ ...x, state: 'failed', message: e instanceof Error ? e.message : 'The download couldn’t start.' }));
   }
 }
 
-/** The video is in: move it into place, save the extras, and let the server drop its copy. */
+/** The video is in place: save the extras, and let the server drop its copy. */
 async function finish(d: Download) {
   if (!transfers) return;
-  let path = d.path;
-  if (!path) {
-    try {
-      path = transfers.finish(d.transfer!, fileName(d));
-    } catch (e) {
-      update(d.key, (x) => ({ ...x, state: 'failed', transfer: null, message: e instanceof Error ? e.message : 'The download was lost.' }));
-      return;
-    }
-    update(d.key, (x) => ({ ...x, path, transfer: null }));
-  }
   const folder = folderOf(d);
   const info = savedInfo(d);
   const subtitles: Record<string, string> = {};
@@ -375,7 +478,39 @@ async function finish(d: Download) {
   if (wanted.poster) await saveFrom(imagePath(wanted.poster, 342), 'poster.jpg');
   pictures.delete(d.key);
   if (d.job) await fetchClient.DELETE('/api/downloads/{download}', { params: { path: { download: d.job } } }).catch(() => undefined);
-  update(d.key, (x) => ({ ...x, state: 'done', progress: 1, job: null, subtitles, waiting: null, message: null }));
+  try {
+    transfers.forget(d.key);
+  } catch {
+    // Forgotten already.
+  }
+  samples.delete(d.key);
+  update(d.key, (x) => ({ ...x, state: 'done', progress: 1, job: null, subtitles, waiting: null, message: null, left: null }));
+}
+
+/** When the server's versions were last asked for. */
+let versionsAsked = 0;
+const VERSIONS_EVERY_MS = 60 * 60_000;
+
+/**
+ * Whether the server's files changed since they were downloaded: one question for every finished download with a
+ * version, at most once an hour. A file that changed or went makes its download outdated; a server without versions
+ * (an older one) answers 404 and nothing changes.
+ */
+async function checkVersions(list: Download[]) {
+  const known = list.filter((d) => d.state === 'done' && d.version);
+  if (!known.length || Date.now() - versionsAsked < VERSIONS_EVERY_MS) return;
+  versionsAsked = Date.now();
+  const { data, response } = await fetchClient
+    .POST('/api/files/versions', { body: { ids: [...new Set(known.map((d) => d.fileId))] } })
+    .catch(() => ({ data: undefined, response: undefined }));
+  if (!response) versionsAsked = 0; // offline: asked again on a tick when it's back
+  if (!data) return;
+  const versions = new Map(data.map((v) => [v.id, v.version ?? null]));
+  for (const d of known) {
+    if (!versions.has(d.fileId)) continue;
+    const outdated = versions.get(d.fileId) !== d.version;
+    if (!!d.outdated !== outdated) update(d.key, (x) => ({ ...x, outdated }));
+  }
 }
 
 /** Positions watched offline, now that the server may answer. */
@@ -388,11 +523,13 @@ async function sendPositions(list: Download[]) {
 
 /**
  * Starts the runner (the root layout, once): every second while the app is in front and something moves, and at once
- * when it comes back to the front. The phone's download service goes on without it.
+ * when it comes back to the front (then the server's versions are looked at too). The phone's downloader goes on
+ * without it.
  */
 export function startDownloads() {
   load();
   if (!transfers || timer) return;
+  transfers.setAllowMetered(mobileDataAllowed());
   timer = setInterval(() => {
     if (AppState.currentState === 'active' && state.list.some((d) => isActive(d) || d.position)) void tick();
   }, 1000);

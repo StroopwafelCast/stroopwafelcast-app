@@ -1,28 +1,57 @@
 import { requireOptionalNativeModule } from 'expo-modules-core';
 
-export type TransferStatus = 'pending' | 'running' | 'paused' | 'done' | 'failed';
+export type TransferStatus = 'waiting' | 'running' | 'done' | 'failed';
 
-/** Where a transfer is (Android's DownloadManager): reason is an HTTP status, or one of its ERROR_ or PAUSED_ codes. */
-export type Transfer = { id: number; status: TransferStatus; bytes: number; total: number; reason: number };
+/** Why a transfer that should move doesn't: the server's queue, Wi-Fi (mobile data not allowed), any connection. */
+export type TransferWait = 'server' | 'wifi' | 'network';
+
+/** Why a transfer failed: the server has no such conversion (ask again), signed out, the phone is full, or else. */
+export type TransferCode = 'gone' | 'auth' | 'space' | 'failed';
+
+/**
+ * Where a transfer is (the phone's own downloader, modules/downloads/android): bytes and total of the server's file
+ * (total -1 while unknown), seconds of film on the phone (a conversion fetched while it's written), the finished file.
+ */
+export type Transfer = {
+  key: string;
+  status: TransferStatus;
+  waiting: TransferWait | null;
+  bytes: number;
+  total: number;
+  seconds: number;
+  path: string | null;
+  code: TransferCode | null;
+  error: string | null;
+};
+
+export type StartOptions = {
+  key: string;
+  url: string;
+  headers: Record<string, string>;
+  /** The finished file's name in the downloads folder. */
+  fileName: string;
+  title: string;
+  /** A server conversion fetched while it's written (indexed at the end); else a file as it is, with range requests. */
+  growing: boolean;
+  /** Seconds of film, for the notification's percentage. */
+  duration: number;
+};
 
 type Native = {
   folder(): string;
   freeSpace(): number;
-  enqueue(options: { url: string; headers: Record<string, string>; fileName: string; title: string; allowMetered: boolean }): number;
-  query(ids: number[]): Transfer[];
-  cancel(id: number): boolean;
-  finish(id: number, fileName: string): string;
+  /** Adds a transfer, or lets one with this key go on (keeping what it has). */
+  start(options: StartOptions): void;
+  query(keys: string[]): Transfer[];
+  /** Stops a transfer and deletes what it wrote. */
+  cancel(key: string): boolean;
+  /** Forgets a finished transfer (the app has its file). */
+  forget(key: string): boolean;
+  setAllowMetered(on: boolean): void;
+  /** Stops downloads an earlier version of the app gave Android's DownloadManager. */
+  cancelLegacy(ids: number[]): number;
   delete(fileName: string): boolean;
 };
 
-/** The phone's download service; null where the module isn't built in (iOS for now): no downloads there. */
+/** The phone's downloader; null where the module isn't built in (iOS for now): no downloads there. */
 export const transfers: Native | null = requireOptionalNativeModule<Native>('Downloads');
-
-/** DownloadManager's reasons worth naming (its PAUSED_ and ERROR_ constants). */
-export const REASON = {
-  waitingToRetry: 1,
-  waitingForNetwork: 2,
-  queuedForWifi: 3,
-  insufficientSpace: 1006,
-  cannotResume: 1008,
-} as const;

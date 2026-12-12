@@ -21,7 +21,7 @@ import { useSubtitleCues } from '@/components/player/use-subtitle-cues';
 import { useTapSeek } from '@/components/player/use-tap-seek';
 import { Button, ErrorText, Loading } from '@/components/ui';
 import type { Download } from '@/lib/download-state';
-import { finishedDownload, reportPosition, savedInfo, savedSegments } from '@/lib/downloads';
+import { finishedDownload, reportPosition, savedInfo, savedSegments, sawVersion } from '@/lib/downloads';
 import { clock, episodeLabel, secondsToTicks } from '@/lib/format';
 import { type Plan, plannedMethods, type Quality, qualityChoices } from '@/lib/plan';
 import { store, stored } from '@/lib/preferences';
@@ -59,10 +59,36 @@ const newSession = () => `app-${Date.now().toString(36)}-${Math.random().toStrin
 
 export default function PlayRoute() {
   const { id, t } = useLocalSearchParams<{ id: string; t?: string }>();
-  // A downloaded item plays from the phone, with what was saved beside it; it needs no server.
+  // A downloaded item plays from the phone, with what was saved beside it, online too, unless the server has a newer
+  // version of the file (outdated) and can be reached. The server's playback info is still asked for: with a download
+  // of the same version it brings Up next, and it tells whether the download is outdated.
   const [local] = useState(() => finishedDownload(id));
   const localInfo = useMemo(() => (local ? savedInfo(local) : null), [local]);
-  const info = $api.useQuery('get', '/api/items/{id}/playback', { params: { path: { id } } }, { staleTime: 0, enabled: !localInfo });
+  const info = $api.useQuery('get', '/api/items/{id}/playback', { params: { path: { id } } }, { staleTime: 0, retry: localInfo ? false : 3 });
+  // Only what the server says now counts (not a copy cached from earlier); a server older than versions leaves it out.
+  const fresh = info.isSuccess && info.isFetchedAfterMount;
+  const serverVersion = fresh ? ((info.data.version as string | undefined) ?? null) : undefined;
+  // Offline, the query waits for the network (paused) rather than failing.
+  const unreachable = info.isError || info.fetchStatus === 'paused';
+  useEffect(() => {
+    if (local && serverVersion !== undefined) sawVersion(local.key, serverVersion);
+  }, [local, serverVersion]);
+  // Outdated when it opened: the server's newer file once it answers, the download when it can't be reached (null
+  // until then). Decided once: what turns out outdated while it plays goes on playing.
+  const [outdated] = useState(() => !!local?.outdated);
+  const decided: 'local' | 'server' | null = !localInfo
+    ? 'server'
+    : !outdated || unreachable
+      ? 'local'
+      : serverVersion === undefined
+        ? null
+        : serverVersion && serverVersion === local?.version
+          ? 'local'
+          : 'server';
+  // Kept once decided: a network that comes back while the download plays doesn't switch it to the server.
+  const [source, setSource] = useState(decided);
+  if (source === null && decided !== null) setSource(decided);
+  const sameVersion = !!local?.version && serverVersion === local.version;
 
   useKeepAwake();
 
@@ -71,9 +97,9 @@ export default function PlayRoute() {
       {/* Full screen: the system bars come back for a moment with a swipe from the edge. */}
       <StatusBar hidden />
       <NavigationBar hidden />
-      {localInfo && local ? (
-        <Player key={localInfo.itemId} info={localInfo} start={Number(t ?? 0) || 0} local={local} />
-      ) : info.isPending ? (
+      {source === 'local' && localInfo && local ? (
+        <Player key={localInfo.itemId} info={localInfo} start={Number(t ?? 0) || 0} local={local} online={sameVersion ? info.data : undefined} />
+      ) : source === null || info.isPending ? (
         <Loading />
       ) : info.isError ? (
         <Failure message={(info.error as unknown) instanceof Error ? (info.error as unknown as Error).message : 'This can’t be played.'} />
@@ -96,7 +122,11 @@ function Failure({ message }: { message: string }) {
 /** The file on the phone: played as it is, every audio track in it, the text subtitles saved beside it. */
 const LOCAL_PLAN: Plan = { methods: ['direct'] as Method[] };
 
-function Player({ info, start, local }: { info: PlaybackInfo; start: number; local?: Download }) {
+/**
+ * [local]: the download to play. [online]: the server's playback info for it, when the server answered with the same
+ * version (Up next comes from it).
+ */
+function Player({ info, start, local, online }: { info: PlaybackInfo; start: number; local?: Download; online?: PlaybackInfo }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
@@ -129,7 +159,7 @@ function Player({ info, start, local }: { info: PlaybackInfo; start: number; loc
   const plan = planFor(attempt);
   const method = plan.methods[attempt.index];
   // Up next needs the server (the next episode may not be on the phone).
-  const nextEpisode = local ? null : info.nextEpisode;
+  const nextEpisode = local ? (online?.nextEpisode ?? null) : info.nextEpisode;
   /** A download's audio track, picked in the player (its tracks are in the file, in the same order as info.audio). */
   const [localAudio, setLocalAudio] = useState(() => Math.max(0, info.audio.findIndex((a) => a.index === defaultAudio)));
   // Film time = offset + the player's time: converted streams start at 0 where they were asked to start.
@@ -181,6 +211,11 @@ function Player({ info, start, local }: { info: PlaybackInfo; start: number; loc
       burn: attempt.burn,
     });
     let cancelled = false;
+    let waiting: { remove: () => void } | undefined;
+    const begin = () => {
+      if (method === 'direct' && attempt.start > 0) setTime(player, attempt.start);
+      player.play();
+    };
     player
       .replaceAsync(
         local?.path
@@ -189,11 +224,18 @@ function Player({ info, start, local }: { info: PlaybackInfo; start: number; loc
       )
       .then(() => {
         if (cancelled) return;
-        if (method === 'direct' && attempt.start > 0) setTime(player, attempt.start);
-        player.play();
+        // A download's seek index comes after its header (a fragmented MP4): a seek before the player has read it can
+        // leave it loading nothing, so a download seeks once it's ready.
+        if (!local || attempt.start <= 0 || player.status === 'readyToPlay') return begin();
+        waiting = player.addListener('statusChange', ({ status: next }) => {
+          if (next !== 'readyToPlay') return;
+          waiting?.remove();
+          if (!cancelled) begin();
+        });
       });
     return () => {
       cancelled = true;
+      waiting?.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
