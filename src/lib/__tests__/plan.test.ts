@@ -86,9 +86,18 @@ describe('plannedMethods', () => {
     expect(plannedMethods(info({ video: video('h264', { interlaced: true }) }), phone).methods[0]).toBe('transcode');
   });
 
-  it('transcodes only for burned-in subtitles, and never plays discs', () => {
+  it('transcodes only for burned-in subtitles', () => {
     expect(plannedMethods(info(), phone, { burn: 'e3' }).methods).toEqual(['transcode']);
-    expect(plannedMethods(info({ container: 'dvd' }), phone).methods).toEqual([]);
+  });
+
+  it('always transcodes a DVD’s title, and needs ffmpeg for it', () => {
+    const disc = info({ container: 'dvd', video: video('mpeg2video', { width: 720, height: 576 }) });
+    expect(plannedMethods(disc, phone).methods).toEqual(['transcode']);
+    expect(plannedMethods(disc, null).methods).toEqual(['transcode']);
+    expect(plannedMethods({ ...disc, canTranscode: false }, phone)).toEqual({
+      methods: [],
+      reason: 'The server needs ffmpeg to play DVDs.',
+    });
   });
 
   it('transcodes for a size smaller than the source only', () => {

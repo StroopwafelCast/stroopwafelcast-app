@@ -146,7 +146,9 @@ export function plannedMethods(
     quality = 'auto',
   }: { audioIndex?: number | null; burn?: string | null; quality?: Quality } = {},
 ): Plan {
-  if (info.container === 'dvd') return { methods: [], reason: 'DVDs can’t be played in the app yet.' };
+  // A DVD's title is always transcoded (the server reads the disc into ffmpeg), its subtitles drawn by the app.
+  if (info.container === 'dvd')
+    return info.canTranscode ? { methods: ['transcode'] } : { methods: [], reason: 'The server needs ffmpeg to play DVDs.' };
   const transcodeOnly = (reason: string): Plan =>
     info.canTranscode ? { methods: ['transcode'] } : { methods: [], reason };
   if (burn != null) return transcodeOnly('These subtitles need transcoding, and the server has no ffmpeg to do it.');

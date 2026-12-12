@@ -51,3 +51,30 @@ export function startSubtitle(
   if (choice?.off || preferred === 'off') return undefined;
   return text.find((t) => t.language === preferred && !t.forced) ?? text.find((t) => t.language === preferred);
 }
+
+/** A DVD title's own subtitles as the app draws them: the disc's stream, and whether only its forced lines show (off). */
+export type DiscSubtitle = { stream: number; forcedOnly: boolean };
+
+/**
+ * Where a DVD title's own subtitles start, as on the web: the disc's choice when they're on, else this phone's language,
+ * else the disc's choice (or the stream in the audio's language, else the first) with only its forced lines, as a DVD
+ * player shows them with subtitles off.
+ */
+export function discSubtitleStart(
+  tracks: Track[],
+  /** The disc's own choice (its player's SPRM 2): the stream, and whether it's on. */
+  chosen: { stream: number; shown: boolean } | null | undefined,
+  /** This phone's language ("off" when none). */
+  preferred: string,
+  audioLanguage: string | null | undefined,
+): DiscSubtitle | null {
+  const disc = tracks.filter((t) => t.discStream != null);
+  if (disc.length === 0) return null;
+  const has = (n: number) => disc.some((t) => t.discStream === n);
+  if (chosen?.shown && has(chosen.stream)) return { stream: chosen.stream, forcedOnly: false };
+  const liked = preferred === 'off' ? undefined : disc.find((t) => t.language === preferred && !t.forced);
+  if (liked) return { stream: liked.discStream!, forcedOnly: false };
+  if (chosen && has(chosen.stream)) return { stream: chosen.stream, forcedOnly: true };
+  const quiet = (audioLanguage && disc.find((t) => t.language === audioLanguage)) || disc[0];
+  return { stream: quiet.discStream!, forcedOnly: true };
+}

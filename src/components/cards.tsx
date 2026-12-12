@@ -112,6 +112,35 @@ export function ThumbCard({
 }
 
 /** A titled row that scrolls sideways. */
+/** A card for something that isn't an item of its own (a DVD's other titles): a picture, a title and a line under it. */
+export function TitleCard({
+  title,
+  sub,
+  image,
+  width = THUMB_WIDTH,
+  onPress,
+}: {
+  title: string;
+  sub?: string;
+  image?: ImageRef | null;
+  width?: number;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [{ width }, pressed && styles.pressed]} accessibilityLabel={`Play ${title}`}>
+      <Picture image={image} width={width} ratio={16 / 9} label={title} />
+      <Text style={styles.title} numberOfLines={1}>
+        {title}
+      </Text>
+      {!!sub && (
+        <Text style={styles.sub} numberOfLines={1}>
+          {sub}
+        </Text>
+      )}
+    </Pressable>
+  );
+}
+
 export function Row<T>({
   title,
   data,

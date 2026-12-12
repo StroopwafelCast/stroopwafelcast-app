@@ -20,6 +20,8 @@ export function streamPath(
     box,
     quality,
     burn,
+    title,
+    angle,
   }: {
     start?: number;
     session: string;
@@ -30,6 +32,10 @@ export function streamPath(
     quality?: string;
     /** A picture subtitle's key, drawn into the transcode. */
     burn?: string | null;
+    /** A DVD's title ("1:3", title set and program chain): the main title when left out. */
+    title?: string | null;
+    /** A DVD title's angle (1–9) in its angle blocks. */
+    angle?: number;
   },
 ): string {
   if (method === 'direct') return `/api/files/${fileId}/stream`;
@@ -43,6 +49,8 @@ export function streamPath(
     if (quality) query.push(['quality', quality]);
     else if (box) query.push(['box', `${Math.round(box.width)}x${Math.round(box.height)}`]);
     if (burn) query.push(['burn', burn]);
+    if (title) query.push(['title', title]);
+    if (title && angle && angle > 1) query.push(['angle', String(angle)]);
   }
   const search = query.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
   return `/api/files/${fileId}/remux?${search}`;

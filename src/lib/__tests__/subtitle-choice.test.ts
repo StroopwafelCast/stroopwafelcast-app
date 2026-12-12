@@ -1,5 +1,5 @@
 import type { components } from '@/api/schema';
-import { choiceOf, startSubtitle, trackFor } from '../subtitle-choice';
+import { choiceOf, discSubtitleStart, startSubtitle, trackFor } from '../subtitle-choice';
 
 type Track = components['schemas']['PlaybackSubtitle'];
 
@@ -39,5 +39,24 @@ describe('startSubtitle', () => {
     expect(startSubtitle(tracks, null, 'nl', 'fr')?.key).toBe('e2');
     expect(startSubtitle(tracks, choiceOf(undefined), 'nl', 'fr')).toBeUndefined();
     expect(startSubtitle(tracks, null, 'off', 'fr')).toBeUndefined();
+  });
+});
+
+describe('discSubtitleStart', () => {
+  const disc = [track('d0', 'en', { text: false, discStream: 0 }), track('d1', 'nl', { text: false, discStream: 1 })];
+
+  it('takes the disc’s choice when it’s on, else this phone’s language', () => {
+    expect(discSubtitleStart(disc, { stream: 1, shown: true }, 'en', 'en')).toEqual({ stream: 1, forcedOnly: false });
+    expect(discSubtitleStart(disc, { stream: 1, shown: false }, 'en', 'en')).toEqual({ stream: 0, forcedOnly: false });
+  });
+
+  it('shows only the forced lines when they’re off: the disc’s stream, else the audio’s language, else the first', () => {
+    expect(discSubtitleStart(disc, { stream: 1, shown: false }, 'off', 'en')).toEqual({ stream: 1, forcedOnly: true });
+    expect(discSubtitleStart(disc, null, 'off', 'nl')).toEqual({ stream: 1, forcedOnly: true });
+    expect(discSubtitleStart(disc, null, 'fr', 'de')).toEqual({ stream: 0, forcedOnly: true });
+  });
+
+  it('has nothing for a title without the disc’s subtitles', () => {
+    expect(discSubtitleStart(tracks, null, 'en', 'en')).toBeNull();
   });
 });

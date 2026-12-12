@@ -21,4 +21,13 @@ describe('streamPath', () => {
       streamPath(file, 'transcode', { session: 's1', box: { width: 2400, height: 1080 }, quality: '720', burn: 'e4' }),
     ).toBe(`/api/files/${file}/remux?session=s1&video=transcode&quality=720&burn=e4`);
   });
+
+  it('asks for a DVD’s title, and its angle past the first', () => {
+    expect(streamPath(file, 'transcode', { session: 's1', quality: '480', title: '1:3', angle: 1 })).toBe(
+      `/api/files/${file}/remux?session=s1&video=transcode&quality=480&title=1%3A3`,
+    );
+    expect(streamPath(file, 'transcode', { session: 's1', quality: '480', title: '2:1', angle: 2 })).toBe(
+      `/api/files/${file}/remux?session=s1&video=transcode&quality=480&title=2%3A1&angle=2`,
+    );
+  });
 });
