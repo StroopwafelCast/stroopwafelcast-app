@@ -22,6 +22,8 @@ import {
   downloadSizes,
   itemChoices,
   noteWatch,
+  onMobileData,
+  allowMobileData,
   removeDownload,
   retryDownload,
   updateDownload,
@@ -52,23 +54,53 @@ async function playbackOf(id: string): Promise<PlaybackInfo | null> {
   return data ?? null;
 }
 
+/**
+ * On mobile data, asks whether to download over it now or wait for Wi-Fi (the user's call, 2026-12-13: each time,
+ * no setting); null when cancelled. On Wi-Fi it doesn't ask: the download waits for Wi-Fi if the phone leaves it.
+ */
+function askMobileData(): Promise<boolean | null> {
+  if (!onMobileData()) return Promise.resolve(false);
+  return new Promise((resolve) =>
+    Alert.alert(
+      'Download over mobile data?',
+      undefined,
+      [
+        { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
+        { text: 'Wait for Wi-Fi', onPress: () => resolve(false) },
+        { text: 'Download now', onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(null) },
+    ),
+  );
+}
+
 function showProblems(problems: string[]) {
   if (problems.length) Alert.alert('Not downloaded', problems.slice(0, 5).join('\n'));
 }
 
-/** What a download's existing entry offers: remove it, retry it when it failed, update it when the server's is newer. */
+/**
+ * What a download's existing entry offers: remove it, retry it when it failed, update it when the server's is newer,
+ * download it over mobile data when it waits for Wi-Fi.
+ */
 export function manage(d: Download) {
   const remove = { text: d.state === 'done' ? 'Remove' : 'Stop and remove', style: 'destructive' as const, onPress: () => removeDownload(d.key) };
   const update = {
     text: 'Update',
-    onPress: () => void updateDownload(d.key).then((problem) => problem && Alert.alert('Not updated', problem)),
+    onPress: async () => {
+      const mobileData = await askMobileData();
+      if (mobileData == null) return;
+      const problem = await updateDownload(d.key, mobileData);
+      if (problem) Alert.alert('Not updated', problem);
+    },
   };
   const buttons =
     d.state === 'failed'
       ? [{ text: 'Retry', onPress: () => retryDownload(d.key) }, remove]
       : d.state === 'done' && d.outdated
         ? [update, remove]
-        : [remove];
+        : d.waiting === 'wifi'
+          ? [{ text: 'Use mobile data', onPress: () => allowMobileData(d.key) }, remove]
+          : [remove];
   Alert.alert(d.title, describe(d), [...buttons, { text: 'Cancel', style: 'cancel' }]);
 }
 
@@ -148,7 +180,9 @@ export function ItemDownload({ item }: { item: ItemDetail }) {
           onDownload={(q) => {
             rememberPick(q, sheet.initial);
             setSheet(null);
-            showProblems(addDownloads([{ info: sheet.info, sizes: sheet.sizes }], q));
+            void askMobileData().then((mobileData) => {
+              if (mobileData != null) showProblems(addDownloads([{ info: sheet.info, sizes: sheet.sizes }], q, mobileData));
+            });
           }}
         />
       )}
@@ -205,6 +239,8 @@ export function GroupDownload({ title, episodes, label }: { title: string; episo
 
   async function add(q: DownloadQuality) {
     rememberPick(q, initial);
+    const mobileData = await askMobileData();
+    if (mobileData == null) return;
     setAdding(true);
     const items: { info: PlaybackInfo; sizes?: ItemSizes | null }[] = [];
     const problems: string[] = [];
@@ -213,7 +249,7 @@ export function GroupDownload({ title, episodes, label }: { title: string; episo
       if (info) items.push({ info, sizes: sheet?.sizes?.get(e.id) });
       else problems.push(`${e.title}: the server didn’t answer.`);
     }
-    problems.push(...addDownloads(items, q));
+    problems.push(...addDownloads(items, q, mobileData));
     setAdding(false);
     setSheet(null);
     showProblems(problems);

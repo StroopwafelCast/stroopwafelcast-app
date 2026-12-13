@@ -2,7 +2,7 @@ import { requireOptionalNativeModule } from 'expo-modules-core';
 
 export type TransferStatus = 'waiting' | 'running' | 'done' | 'failed';
 
-/** Why a transfer that should move doesn't: the server's queue, Wi-Fi (mobile data not allowed), any connection. */
+/** Why a transfer that should move doesn't: the server's queue, Wi-Fi (it may not use mobile data), any connection. */
 export type TransferWait = 'server' | 'wifi' | 'network';
 
 /** Why a transfer failed: the server has no such conversion (ask again), signed out, the phone is full, or else. */
@@ -16,6 +16,8 @@ export type Transfer = {
   key: string;
   status: TransferStatus;
   waiting: TransferWait | null;
+  /** Whether it may use mobile data. */
+  metered: boolean;
   bytes: number;
   total: number;
   seconds: number;
@@ -35,6 +37,8 @@ export type StartOptions = {
   growing: boolean;
   /** Seconds of film, for the notification's percentage. */
   duration: number;
+  /** Whether it may use mobile data (else it waits for Wi-Fi); left out: as it was (a retry). */
+  metered?: boolean;
 };
 
 type Native = {
@@ -47,7 +51,10 @@ type Native = {
   cancel(key: string): boolean;
   /** Forgets a finished transfer (the app has its file). */
   forget(key: string): boolean;
-  setAllowMetered(on: boolean): void;
+  /** Whether the phone is on mobile data (a metered network) now. */
+  onMetered(): boolean;
+  /** Lets a transfer use mobile data, or makes it wait for Wi-Fi. */
+  setMetered(key: string, on: boolean): void;
   /** Stops downloads an earlier version of the app gave Android's DownloadManager. */
   cancelLegacy(ids: number[]): number;
   delete(fileName: string): boolean;

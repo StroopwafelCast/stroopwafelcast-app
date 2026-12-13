@@ -22,6 +22,8 @@ data class Transfer(
   val growing: Boolean,
   /** Seconds of film, for the notification's percentage. */
   var duration: Double,
+  /** Whether it may use mobile data (asked when it was added); otherwise it waits for Wi-Fi. */
+  var metered: Boolean = false,
   var status: String = "waiting",
   /** Why it isn't moving while waiting: server (its queue), network (none, or only mobile data when that isn't allowed). */
   var waiting: String? = null,
@@ -48,6 +50,7 @@ data class Transfer(
     put("title", title)
     put("growing", growing)
     put("duration", duration)
+    put("metered", metered)
     put("status", status)
     put("waiting", waiting ?: JSONObject.NULL)
     put("bytes", bytes)
@@ -65,6 +68,7 @@ data class Transfer(
     "key" to key,
     "status" to status,
     "waiting" to waiting,
+    "metered" to metered,
     "bytes" to bytes.toDouble(),
     "total" to total.toDouble(),
     "seconds" to seconds,
@@ -74,12 +78,14 @@ data class Transfer(
   )
 
   companion object {
-    fun fromJson(o: JSONObject): Transfer {
+    /** [metered]: for one saved before each transfer had its own, the app's old setting. */
+    fun fromJson(o: JSONObject, metered: Boolean): Transfer {
       val headers = o.getJSONObject("headers").let { h -> h.keys().asSequence().associateWith { h.getString(it) } }
       fun str(name: String) = if (o.isNull(name)) null else o.getString(name)
       return Transfer(
         key = o.getString("key"), url = o.getString("url"), headers = headers, fileName = o.getString("fileName"),
         title = o.getString("title"), growing = o.getBoolean("growing"), duration = o.optDouble("duration", 0.0),
+        metered = o.optBoolean("metered", metered),
         status = o.getString("status"), waiting = str("waiting"), bytes = o.getLong("bytes"), localBytes = o.optLong("localBytes", 0), total = o.getLong("total"),
         seconds = o.optDouble("seconds", 0.0), attempt = str("attempt"), code = str("code"), error = str("error"), path = str("path"),
       )
@@ -88,21 +94,20 @@ data class Transfer(
 }
 
 /**
- * The transfers, in the order asked, and whether mobile data may be used: in the app's files folder, so they outlive
+ * The transfers, in the order asked: in the app's files folder, so they outlive
  * the app being closed or killed and the phone restarting. Every method holds the lock; callers get copies.
  */
 class TransferStore private constructor(private val file: File) {
   private val transfers = mutableListOf<Transfer>()
-  var allowMetered = false
-    private set
 
   init {
     try {
       if (file.exists()) {
         val root = JSONObject(file.readText())
-        allowMetered = root.optBoolean("allowMetered", false)
+        // Before each transfer had its own: one setting for all of them.
+        val allowMetered = root.optBoolean("allowMetered", false)
         val list = root.getJSONArray("transfers")
-        for (i in 0 until list.length()) transfers.add(Transfer.fromJson(list.getJSONObject(i)))
+        for (i in 0 until list.length()) transfers.add(Transfer.fromJson(list.getJSONObject(i), allowMetered))
       }
     } catch (e: Exception) {
       android.util.Log.w("Downloads", "Couldn't read the transfers: ${e.message}")
@@ -115,25 +120,34 @@ class TransferStore private constructor(private val file: File) {
   @Synchronized
   fun get(key: String): Transfer? = transfers.firstOrNull { it.key == key }?.copy()
 
-  /** The next one to carry out: the first waiting or running one. */
+  /** The next one to carry out: the first waiting or running one; on mobile data ([onMetered]), the first allowed it. */
   @Synchronized
-  fun next(): Transfer? = transfers.firstOrNull { it.status == "waiting" || it.status == "running" }?.copy()
+  fun next(onMetered: Boolean): Transfer? =
+    transfers.firstOrNull { (it.status == "waiting" || it.status == "running") && (it.metered || !onMetered) }?.copy()
+
+  /** Whether any transfer to carry out may use mobile data (the job then runs on any network). */
+  @Synchronized
+  fun anyMetered(): Boolean = transfers.any { (it.status == "waiting" || it.status == "running") && it.metered }
 
   @Synchronized
   fun hasWork(): Boolean = transfers.any { it.status == "waiting" || it.status == "running" }
 
-  /** Adds [transfer], or, for a key already there, takes its URL, headers and title and lets it go on (a retry). */
+  /**
+   * Adds [transfer], or, for a key already there, takes its URL, headers and title and lets it go on (a retry); its
+   * mobile data choice when [metered] is given.
+   */
   @Synchronized
-  fun put(transfer: Transfer) {
+  fun put(transfer: Transfer, metered: Boolean?) {
     val i = transfers.indexOfFirst { it.key == transfer.key }
     if (i < 0) {
-      transfers.add(transfer)
+      transfers.add(transfer.copy(metered = metered ?: false))
     } else {
       transfers[i].apply {
         url = transfer.url
         headers = transfer.headers
         title = transfer.title
         duration = transfer.duration
+        if (metered != null) this.metered = metered
         if (status != "done") {
           status = "waiting"
           waiting = null
@@ -163,15 +177,8 @@ class TransferStore private constructor(private val file: File) {
     return t
   }
 
-  @Synchronized
-  fun setAllowMetered(on: Boolean) {
-    allowMetered = on
-    save()
-  }
-
   private fun save() {
     val root = JSONObject()
-    root.put("allowMetered", allowMetered)
     root.put("transfers", JSONArray().apply { transfers.forEach { put(it.toJson()) } })
     val temp = File(file.parentFile, file.name + ".tmp")
     temp.writeText(root.toString())

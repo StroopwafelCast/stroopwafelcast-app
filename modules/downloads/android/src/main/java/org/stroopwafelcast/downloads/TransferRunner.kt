@@ -38,6 +38,9 @@ class TransferRunner(
 
   private class Gone(val code: String, message: String?) : Exception(message)
 
+  /** On mobile data with a transfer that may not use it: it waits for Wi-Fi, the others go on. */
+  private class WaitWifi : Exception()
+
   /** Stops soon (the current read is broken off); what's on the phone stays for next time. */
   fun stop() {
     stopped = true
@@ -49,13 +52,22 @@ class TransferRunner(
     running.set(true)
     try {
       while (!stopped) {
-        val t = store.next() ?: return true
+        val t = store.next(Background.onMetered(context))
+        if (t == null) {
+          if (!store.hasWork()) return true
+          // Only ones waiting for Wi-Fi, on mobile data: wait here (Android takes a new job only with the app in front).
+          sleepWatching(5_000)
+          continue
+        }
         store.update(t.key) { it.status = "running"; it.waiting = null }
         try {
           if (t.growing) growing(t) else whole(t)
         } catch (e: Stop) {
           store.update(t.key) { if (it.status == "running") it.status = "waiting" }
           return false
+        } catch (e: WaitWifi) {
+          // "wifi" comes from the network as it is (DownloadsModule.query), not saved here.
+          store.update(t.key) { if (it.status == "running") { it.status = "waiting"; it.waiting = null } }
         } catch (e: Gone) {
           store.update(t.key) { it.status = "failed"; it.code = e.code; it.error = e.message; it.waiting = null }
         } catch (e: Exception) {
@@ -274,6 +286,7 @@ class TransferRunner(
     input.use {
       while (true) {
         if (stopped) throw Stop()
+        if (!t.metered) checkNetwork(t.key)
         val n = it.read(buffer)
         if (n < 0) break
         if (n > 0) take(buffer, n)
@@ -283,7 +296,24 @@ class TransferRunner(
   }
 
   private fun checkStopped(key: String) {
-    if (stopped || store.get(key) == null) throw Stop()
+    val t = store.get(key)
+    if (stopped || t == null) throw Stop()
+    if (!t.metered) checkNetwork(key)
+  }
+
+  private var networkCheckedAt = 0L
+
+  /** Every few seconds: a transfer that may not use mobile data stops when the phone is on it (unless allowed since). */
+  private fun checkNetwork(key: String) {
+    val now = System.currentTimeMillis()
+    if (now - networkCheckedAt < 3_000) return
+    networkCheckedAt = now
+    if (Background.onMetered(context) && store.get(key)?.metered == false) throw WaitWifi()
+  }
+
+  private fun sleepWatching(ms: Long) {
+    val until = System.currentTimeMillis() + ms
+    while (!stopped && System.currentTimeMillis() < until) Thread.sleep(500)
   }
 
   /** Waits 2, 4, 8… up to 60 s before trying again, looking every half second whether it should stop. */

@@ -22,12 +22,14 @@ class StartOptions : Record {
   @Field val growing: Boolean = false
   /** Seconds of film, for the notification's percentage. */
   @Field val duration: Double = 0.0
+  /** Whether it may use mobile data (otherwise it waits for Wi-Fi); none: as it was (a retry). */
+  @Field val metered: Boolean? = null
 }
 
 /**
  * The phone's own downloader (src/lib/downloads.ts): [TransferRunner] in a user-initiated data transfer job, or a
  * WorkManager worker before Android 14 ([Background]). It goes on with the app closed, shows a notification, carries on
- * where it was after the connection drops or the phone restarts, waits for Wi-Fi when mobile data isn't allowed, and
+ * where it was after the connection drops or the phone restarts, waits for Wi-Fi for each one not allowed mobile data, and
  * fetches a server conversion while it's written. Files go into the app's own folder on the phone's storage.
  */
 class DownloadsModule : Module() {
@@ -45,13 +47,12 @@ class DownloadsModule : Module() {
     return name
   }
 
-  /** Why a transfer that should move doesn't: no connection, or only mobile data when that isn't allowed. */
-  private fun networkWait(): String? {
+  /** Why a transfer that should move doesn't: no connection, or only mobile data when it may not use that. */
+  private fun networkWait(t: Transfer): String? {
     val manager = context.getSystemService(ConnectivityManager::class.java) ?: return null
     val caps = manager.getNetworkCapabilities(manager.activeNetwork ?: return "network") ?: return "network"
     if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return "network"
-    val metered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-    return if (metered && !store.allowMetered) "wifi" else null
+    return if (Background.onMetered(context) && !t.metered) "wifi" else null
   }
 
   override fun definition() = ModuleDefinition {
@@ -76,23 +77,23 @@ class DownloadsModule : Module() {
           key = options.key, url = options.url, headers = options.headers, fileName = fileName, title = options.title,
           growing = options.growing, duration = options.duration,
         ),
+        options.metered,
       )
       Background.schedule(context)
     }
 
     /**
      * Where each transfer is (keys it doesn't know are left out): status (waiting, running, done, failed), why it waits
-     * (server, wifi, network), bytes and total (the server's file; -1 unknown), seconds of film on the phone, the
+     * (server, wifi, network), whether it may use mobile data, bytes and total (the server's file; -1 unknown), seconds of film on the phone, the
      * finished file's path, and for a failed one its code (gone, auth, space, failed) and error.
      */
     Function("query") { keys: List<String> ->
-      val wait = networkWait()
       val list = store.all().filter { it.key in keys }
       // Anything to do and nothing at work (it ended just as something was added): start it again.
       if (list.any { it.status == "waiting" } && !TransferRunner.running.get()) Background.schedule(context)
       list.map { t ->
         val map = t.toMap().toMutableMap()
-        if (t.status == "waiting" || t.status == "running") map["waiting"] = wait ?: t.waiting
+        if (t.status == "waiting" || t.status == "running") map["waiting"] = networkWait(t) ?: t.waiting
         map
       }
     }
@@ -107,12 +108,12 @@ class DownloadsModule : Module() {
     /** Forgets a finished transfer (the app has its file). */
     Function("forget") { key: String -> store.remove(key) != null }
 
-    /** Whether transfers may use mobile data: the job is scheduled again for the network it then waits for. */
-    Function("setAllowMetered") { on: Boolean ->
-      if (store.allowMetered != on) {
-        store.setAllowMetered(on)
-        Background.schedule(context, restart = true)
-      }
+    /** Whether the phone is on mobile data (a metered network) now: the app asks before downloading on it. */
+    Function("onMetered") { Background.onMetered(context) }
+
+    /** Lets a transfer use mobile data, or makes it wait for Wi-Fi. */
+    Function("setMetered") { key: String, on: Boolean ->
+      if (store.update(key) { it.metered = on }) Background.schedule(context)
     }
 
     /**

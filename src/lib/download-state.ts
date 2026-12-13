@@ -39,6 +39,11 @@ export type Download = {
   job?: string | null;
   /** An earlier app's DownloadManager id (only to stop it, [upgraded]). */
   transfer?: number | null;
+  /**
+   * Whether it may use mobile data: asked when it was added on mobile data (else it waits for Wi-Fi). Left out by an
+   * earlier app, which had one setting for every download.
+   */
+  mobileData?: boolean;
   /** Why it isn't moving: the server's queue, Wi-Fi, any connection. */
   waiting?: 'server' | 'wifi' | 'network' | null;
   message?: string | null;
