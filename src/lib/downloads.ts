@@ -33,7 +33,6 @@ import { imagePath } from './images';
 import { playableAudioCodecs } from './plan';
 import { store, stored } from './preferences';
 import { session } from './session';
-import { secondsToTicks } from './format';
 
 /**
  * Films and episodes on the phone (docs/downloads.md in the server, README here). The list is kept in the app's
@@ -478,18 +477,26 @@ export function sawVersion(key: string, version: string | null | undefined) {
 // ---- Watching offline --------------------------------------------------------------------------
 
 /**
- * Where a downloaded item was watched to: sent to the server now, or kept and sent when it's back. Returns whether the
- * server has it.
+ * Where an item's download was watched to and whether it's played, as this phone last knows it (watched or marked
+ * here, or the server's): resuming and the played mark in Downloads work without the server. The changes themselves
+ * reach the server through watch-sync.ts.
  */
-export async function reportPosition(itemId: string, seconds: number, ended: boolean): Promise<boolean> {
-  const sent = await fetchClient
-    .POST('/api/playback/progress', { body: { itemId, positionTicks: secondsToTicks(seconds), ended } })
-    .then((r) => r.response.ok)
-    .catch(() => false);
+export function noteWatch(itemId: string, change: { resumeAt?: number; played?: boolean }) {
+  load();
   const serverId = session().server?.id;
   const d = state.list.find((x) => x.itemId === itemId && x.serverId === serverId);
-  if (d) update(d.key, (x) => ({ ...x, position: sent ? null : { seconds, ended }, resumeAt: ended ? 0 : seconds }));
-  return sent;
+  if (!d) return;
+  const next = { ...d, ...change };
+  if (next.resumeAt !== d.resumeAt || next.played !== d.played) update(d.key, () => next);
+}
+
+/** Positions an earlier app kept on its downloads, unsent: taken off them, for the watch queue. */
+export function takeLegacyPositions(): { serverId: string; itemId: string; seconds: number; ended: boolean }[] {
+  load();
+  const kept = state.list.filter((d) => d.position);
+  if (!kept.length) return [];
+  set(state.list.map((d) => (d.position ? { ...d, position: null } : d)));
+  return kept.map((d) => ({ serverId: d.serverId, itemId: d.itemId, ...d.position! }));
 }
 
 // ---- The runner --------------------------------------------------------------------------------
@@ -512,7 +519,7 @@ async function tick() {
   running = true;
   try {
     const mine = () => state.list.filter((d) => d.serverId === server.id);
-    await sendPositions(mine());
+    await sendDiscStates(mine());
     // Pictures missing since an earlier start (a restart lost what to save, or there was no connection): once a start.
     for (const d of mine().filter((x) => !picturesChecked.has(x.key))) {
       picturesChecked.add(d.key);
@@ -726,12 +733,8 @@ async function checkVersions(list: Download[]) {
   }
 }
 
-/** Positions watched offline, now that the server may answer. */
-async function sendPositions(list: Download[]) {
-  for (const d of list.filter((x) => x.position)) {
-    const { seconds, ended } = d.position!;
-    if (!(await reportPosition(d.itemId, seconds, ended))) return; // still offline
-  }
+/** Disc states left offline, now that the server may answer. */
+async function sendDiscStates(list: Download[]) {
   for (const d of list.filter((x) => x.discState && !x.discState.sent)) {
     if (!(await saveDiscState(d.itemId, d.fileId, d.discState!.state))) return;
   }
@@ -748,7 +751,7 @@ export function startDownloads() {
   transfers.setAllowMetered(mobileDataAllowed());
   timer = setInterval(() => {
     // Also until each download's pictures were looked at (the first tick may come before the sign-in is read).
-    if (AppState.currentState === 'active' && state.list.some((d) => isActive(d) || d.position || (d.discState && !d.discState.sent) || !picturesChecked.has(d.key))) void tick();
+    if (AppState.currentState === 'active' && state.list.some((d) => isActive(d) || (d.discState && !d.discState.sent) || !picturesChecked.has(d.key))) void tick();
   }, 1000);
   AppState.addEventListener('change', (next) => next === 'active' && void tick());
   void tick();

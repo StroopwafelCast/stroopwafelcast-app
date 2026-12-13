@@ -47,10 +47,12 @@ export type Download = {
   /** Text subtitles saved beside it, by the track's key. */
   subtitles?: Record<string, string>;
   addedAt: number;
-  /** Where it was watched to offline, not yet told to the server. */
+  /** An earlier app's position watched offline, not yet told to the server: moved into the watch queue at start. */
   position?: { seconds: number; ended: boolean } | null;
-  /** Where it was last watched to on this phone (0 after the end), to resume from without the server. */
+  /** Where it was last watched to, here or on the server as the phone last heard (0 after the end): resumed from without the server. */
   resumeAt?: number | null;
+  /** Played, as the phone last knows it (unknown until watched, marked or its page seen). */
+  played?: boolean | null;
   /** The server file's version this was made from (a server that says it). */
   version?: string | null;
   /** The server's file changed (or went) since: a newer version is there. */

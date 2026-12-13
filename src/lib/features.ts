@@ -6,7 +6,7 @@ import { type Server, useSession } from './session';
  * when the server lists it, so a newer app works with an older server (the server's docs/api-conventions.md, "Apps
  * and older servers").
  */
-export type Feature = 'sign-in-codes' | 'downloads' | 'dvd-downloads' | 'disc-problems';
+export type Feature = 'sign-in-codes' | 'downloads' | 'dvd-downloads' | 'disc-problems' | 'watch-sync';
 
 /** Whether the server lists the feature; false while its features haven't been read. */
 export function hasFeature(server: Server | null, feature: Feature): boolean {

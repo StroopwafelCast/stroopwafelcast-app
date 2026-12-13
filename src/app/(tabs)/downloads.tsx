@@ -13,6 +13,7 @@ import { describe, type Download, episodeOrder, isActive } from '@/lib/download-
 import { removeDownload, savedImage, useDownloads } from '@/lib/downloads';
 import { episodeLabel } from '@/lib/format';
 import { useSession } from '@/lib/session';
+import { setPlayed } from '@/lib/watch-sync';
 import { colors, radius, space, text } from '@/theme';
 import { transfers } from '../../../modules/downloads';
 
@@ -88,6 +89,21 @@ function DownloadRow({ d }: { d: Download }) {
           {isActive(d) && !d.waiting && <ProgressBar value={d.progress} />}
         </View>
       </Pressable>
+      {done && (
+        // Works offline too: sent when the server answers again.
+        <Pressable
+          onPress={() => void setPlayed(d.itemId, !d.played)}
+          hitSlop={4}
+          style={styles.more}
+          accessibilityRole="button"
+          accessibilityLabel={d.played ? 'Mark unplayed' : 'Mark played'}>
+          <Ionicons
+            name={d.played ? 'checkmark-circle' : 'checkmark-circle-outline'}
+            size={22}
+            color={d.played ? colors.accent : colors.textMuted}
+          />
+        </Pressable>
+      )}
       <Pressable onPress={() => manage(d)} hitSlop={4} style={styles.more} accessibilityLabel="More">
         <Ionicons name="ellipsis-vertical" size={18} color={colors.textMuted} />
       </Pressable>

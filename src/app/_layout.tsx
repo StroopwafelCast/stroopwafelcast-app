@@ -11,6 +11,7 @@ import { startDownloads } from '@/lib/downloads';
 import { appTooOld } from '@/lib/features';
 import { checkReachable, watchReachable } from '@/lib/reachable';
 import { loadSession, refreshServer, useSession } from '@/lib/session';
+import { sendWatchQueue, startWatchSync } from '@/lib/watch-sync';
 import { colors } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -37,12 +38,14 @@ export default function RootLayout() {
       .finally(() => SplashScreen.hideAsync())
       .then(() => {
         startDownloads();
+        startWatchSync();
         return refreshServer();
       });
     // Back to the front: the server may have been updated meanwhile (what it can do, the app it needs).
     const sub = AppState.addEventListener('change', (next) => next === 'active' && void refreshServer());
-    // The server answers again: the pages that couldn't load try again.
-    const stop = watchReachable(() => void queryClient.invalidateQueries());
+    // The server answers again: what was watched or marked meanwhile goes to it, then the pages that couldn't load
+    // try again (showing it).
+    const stop = watchReachable(() => void sendWatchQueue().finally(() => queryClient.invalidateQueries()));
     return () => {
       sub.remove();
       stop();
