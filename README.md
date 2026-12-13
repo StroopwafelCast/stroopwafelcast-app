@@ -42,7 +42,8 @@ What works now, and what's planned, roughly in order.
 - [x] Double-tapping the left or right of the picture to go back or forward 10 seconds
 - [x] Seek previews (thumbnails while dragging)
 - [x] Signing another device in (a TV, a computer): its QR scanned in the app (Account → Sign in another device), or its code typed
-- [ ] Quality that follows the connection, from a speed test
+- [x] Quality that follows the connection, from a speed test, and a limit on mobile data (720p unless changed in
+  Account); a size picked in the player plays as picked
 - [ ] A first release: versioned APKs on GitHub's releases page
 - [ ] Background play and picture-in-picture
 - [x] Downloads, to watch without a connection: a film, an episode, a season or a series, at a quality picked each

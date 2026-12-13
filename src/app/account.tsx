@@ -4,7 +4,7 @@ import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { $api, fetchClient, type Me } from '@/api/client';
@@ -13,6 +13,7 @@ import { Button, Muted } from '@/components/ui';
 import { downloadsAvailable, mobileDataAllowed, setMobileData } from '@/lib/downloads';
 import { useFeature } from '@/lib/features';
 import { userImageSource } from '@/lib/images';
+import { type MobileLimit, mobileLimit, setMobileLimit } from '@/lib/network';
 import { leaveServer, signedOut, useSession } from '@/lib/session';
 import { colors, radius, space, text } from '@/theme';
 
@@ -57,12 +58,48 @@ export default function Account() {
             onPress={() => router.push('/link')}
           />
         )}
+        <StreamingLimit />
         {downloadsAvailable && <MobileData />}
         <Button title="Sign out" onPress={signOut} />
         <Button title="Change server" variant="secondary" onPress={changeServer} />
         <Muted>StroopwafelCast app {Constants.expoConfig?.version}</Muted>
       </View>
     </SafeAreaView>
+  );
+}
+
+const LIMITS: { limit: MobileLimit; label: string }[] = [
+  { limit: null, label: 'No limit' },
+  { limit: '1080', label: '1080p' },
+  { limit: '720', label: '720p' },
+  { limit: '480', label: '480p' },
+];
+
+/** Auto's largest size while streaming on mobile data (720p unless changed); a size picked in the player still plays. */
+function StreamingLimit() {
+  const [limit, setLimit] = useState(mobileLimit);
+  return (
+    <View style={styles.limit}>
+      <Text style={styles.settingText}>Streaming on mobile data</Text>
+      <View style={styles.chips}>
+        {LIMITS.map((l) => {
+          const on = l.limit === limit;
+          return (
+            <Pressable
+              key={l.label}
+              onPress={() => {
+                setLimit(l.limit);
+                setMobileLimit(l.limit);
+              }}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: on }}
+              style={[styles.chip, on && styles.chipOn]}>
+              <Text style={[styles.chipText, on && styles.chipTextOn]}>{l.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
   );
 }
 
@@ -113,6 +150,12 @@ const styles = StyleSheet.create({
   who: { flex: 1, gap: 2 },
   setting: { height: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   settingText: { color: colors.text, fontSize: text.body },
+  limit: { gap: space.sm },
+  chips: { flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' },
+  chip: { height: 40, borderRadius: 20, paddingHorizontal: space.md, backgroundColor: colors.muted, justifyContent: 'center' },
+  chipOn: { backgroundColor: colors.primary },
+  chipText: { color: colors.text, fontSize: text.small, fontWeight: '600' },
+  chipTextOn: { color: colors.primaryText },
   avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, backgroundColor: colors.muted },
   initial: { alignItems: 'center', justifyContent: 'center' },
   initialText: { color: colors.text, fontSize: text.title, fontWeight: '600' },
