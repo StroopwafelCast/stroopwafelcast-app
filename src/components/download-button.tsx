@@ -19,9 +19,9 @@ import { describe, type Download, isActive } from '@/lib/download-state';
 import {
   addDownloads,
   downloadsAvailable,
-  noteWatch,
   downloadSizes,
   itemChoices,
+  noteWatch,
   removeDownload,
   retryDownload,
   updateDownload,
