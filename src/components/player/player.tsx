@@ -19,9 +19,10 @@ import { useSubtitleCues } from '@/components/player/use-subtitle-cues';
 import { useTapSeek } from '@/components/player/use-tap-seek';
 import { Button, ErrorText, Loading } from '@/components/ui';
 import type { Download } from '@/lib/download-state';
-import { reportPosition, savedSegments } from '@/lib/downloads';
+import { savedSegments } from '@/lib/downloads';
+import { reportProgress } from '@/lib/watch-sync';
 import { containRect } from '@/lib/disc/picture-rect';
-import { clock, episodeLabel, secondsToTicks } from '@/lib/format';
+import { clock, episodeLabel } from '@/lib/format';
 import { type Plan, plannedMethods, type Quality, qualityChoices } from '@/lib/plan';
 import { store, stored } from '@/lib/preferences';
 import { isConverted, type Method, needsKeyframe, streamPath } from '@/lib/stream';
@@ -288,18 +289,11 @@ export function Player({
     async (end = false) => {
       if (!reportsProgress || ended.current || (positionRef.current < 1 && !end)) return;
       if (end) ended.current = true;
-      // A download's position is kept on the phone too, and sent when the server answers again.
-      if (local) {
-        await reportPosition(info.itemId, positionRef.current, end);
-        return;
-      }
-      await fetchClient
-        .POST('/api/playback/progress', {
-          body: { itemId: info.itemId, positionTicks: secondsToTicks(positionRef.current), ended: end },
-        })
-        .catch(() => undefined);
+      // Kept on the phone when the server doesn't answer, and sent when it does (a download watched offline, a stream
+      // whose connection dropped); a download's own resume point follows at once.
+      await reportProgress(info.itemId, positionRef.current, end);
     },
-    [info.itemId, local, reportsProgress],
+    [info.itemId, reportsProgress],
   );
   useEffect(() => {
     if (!isPlaying) {

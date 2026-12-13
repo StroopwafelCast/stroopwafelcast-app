@@ -48,6 +48,8 @@ What works now, and what's planned, roughly in order.
 - [x] Downloads, to watch without a connection: a film, an episode, a season or a series, at a quality picked each
   time and remembered as a ceiling (Wi-Fi only unless allowed), fetched while the server converts them, and updated
   when the server's file changes
+- [x] Watching offline: progress and played or unplayed (marked in Downloads) kept on the phone and sent when the
+  server answers again; something watched or marked elsewhere since wins
 - [ ] iPhone
 - [ ] Tablets
 - [ ] The Play Store

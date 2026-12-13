@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { fetchClient, type ItemDetail, type ItemSummary, type PlaybackInfo } from '@/api/client';
@@ -21,6 +21,7 @@ import {
   downloadsAvailable,
   downloadSizes,
   itemChoices,
+  noteWatch,
   removeDownload,
   retryDownload,
   updateDownload,
@@ -31,6 +32,7 @@ import { useFeature } from '@/lib/features';
 import { ticksToSeconds } from '@/lib/format';
 import { store, stored } from '@/lib/preferences';
 import { useSession } from '@/lib/session';
+import { hasQueued } from '@/lib/watch-sync';
 import { colors, space, text } from '@/theme';
 
 /** Whether this phone and server download at all. */
@@ -88,6 +90,12 @@ function Toggle({ icon, label, color = colors.text, busy, onPress }: {
 /** A film's or an episode's Download, next to Played and Favourite. */
 export function ItemDownload({ item }: { item: ItemDetail }) {
   const download = useDownload(item.id);
+  const done = download?.state === 'done';
+  // The download's played mark and resume point follow the server's (watched or marked elsewhere), unless this phone
+  // has a change of its own still on its way.
+  useEffect(() => {
+    if (done && !hasQueued(item.id)) noteWatch(item.id, { played: item.played, resumeAt: ticksToSeconds(item.positionTicks) });
+  }, [done, item.id, item.played, item.positionTicks]);
   const [sheet, setSheet] = useState<{
     info: PlaybackInfo;
     sizes: ItemSizes | null;
@@ -117,7 +125,6 @@ export function ItemDownload({ item }: { item: ItemDetail }) {
   }
 
   if (download) {
-    const done = download.state === 'done';
     const failed = download.state === 'failed';
     const outdated = done && !!download.outdated;
     return (
