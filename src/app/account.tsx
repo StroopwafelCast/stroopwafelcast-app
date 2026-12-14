@@ -4,13 +4,12 @@ import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { $api, fetchClient, type Me } from '@/api/client';
 import { BackButton } from '@/components/top-bar';
 import { Button, Muted } from '@/components/ui';
-import { downloadsAvailable, mobileDataAllowed, setMobileData } from '@/lib/downloads';
 import { useFeature } from '@/lib/features';
 import { userImageSource } from '@/lib/images';
 import { type MobileLimit, mobileLimit, setMobileLimit } from '@/lib/network';
@@ -59,7 +58,6 @@ export default function Account() {
           />
         )}
         <StreamingLimit />
-        {downloadsAvailable && <MobileData />}
         <Button title="Sign out" onPress={signOut} />
         <Button title="Change server" variant="secondary" onPress={changeServer} />
         <Muted>StroopwafelCast app {Constants.expoConfig?.version}</Muted>
@@ -103,25 +101,6 @@ function StreamingLimit() {
   );
 }
 
-/** Downloads over mobile data, or only on Wi-Fi (the default). */
-function MobileData() {
-  const [on, setOn] = useState(mobileDataAllowed);
-  return (
-    <View style={styles.setting}>
-      <Text style={styles.settingText}>Download over mobile data</Text>
-      <Switch
-        value={on}
-        onValueChange={(next) => {
-          setOn(next);
-          setMobileData(next);
-        }}
-        trackColor={{ true: colors.accent, false: colors.muted }}
-        thumbColor={colors.text}
-      />
-    </View>
-  );
-}
-
 /** Their picture on a circle, or their initial, as the web's UserAvatar. */
 function Avatar({ person }: { person: Me }) {
   const source = userImageSource(person);
@@ -148,7 +127,6 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   who: { flex: 1, gap: 2 },
-  setting: { height: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   settingText: { color: colors.text, fontSize: text.body },
   limit: { gap: space.sm },
   chips: { flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' },

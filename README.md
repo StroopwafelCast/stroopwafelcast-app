@@ -47,8 +47,8 @@ What works now, and what's planned, roughly in order.
 - [ ] A first release: versioned APKs on GitHub's releases page
 - [ ] Background play and picture-in-picture
 - [x] Downloads, to watch without a connection: a film, an episode, a season or a series, at a quality picked each
-  time and remembered as a ceiling (Wi-Fi only unless allowed), fetched while the server converts them, and updated
-  when the server's file changes
+  time and remembered as a ceiling (on mobile data it asks: now, or wait for Wi-Fi), fetched while the server
+  converts them, and updated when the server's file changes
 - [x] Watching offline: progress and played or unplayed (marked in Downloads) kept on the phone and sent when the
   server answers again; something watched or marked elsewhere since wins
 - [ ] iPhone

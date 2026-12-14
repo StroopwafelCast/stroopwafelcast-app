@@ -42,6 +42,7 @@ const transfer = (status: Transfer['status'], extra: Partial<Transfer> = {}): Tr
   key: 'srv-1:item-1',
   status,
   waiting: null,
+  metered: false,
   bytes: 0,
   total: -1,
   seconds: 0,

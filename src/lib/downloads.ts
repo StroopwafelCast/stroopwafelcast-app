@@ -31,7 +31,7 @@ import {
 import { hasFeature } from './features';
 import { imagePath } from './images';
 import { playableAudioCodecs } from './plan';
-import { store, stored } from './preferences';
+import { stored } from './preferences';
 import { session } from './session';
 
 /**
@@ -290,12 +290,16 @@ export function savedSubtitle(d: Download, key: string): string | null {
 
 // ---- Mobile data -------------------------------------------------------------------------------
 
-export const mobileDataAllowed = () => stored('downloadMobileData', 'off') === 'on';
+/** Whether the phone is on mobile data now: a download added then asks whether to use it (download-button.tsx). */
+export const onMobileData = () => transfers?.onMetered() ?? false;
 
-/** Allows or stops downloading over mobile data: the downloader then waits for the network that's allowed. */
-export function setMobileData(on: boolean) {
-  store('downloadMobileData', on ? 'on' : 'off');
-  transfers?.setAllowMetered(on);
+/** Whether a download may use mobile data: its own answer, or the setting an earlier app had for all of them. */
+const mayUseMobileData = (d: Download) => d.mobileData ?? stored('downloadMobileData', 'off') === 'on';
+
+/** Lets a download waiting for Wi-Fi go on over mobile data. */
+export function allowMobileData(key: string) {
+  update(key, (x) => ({ ...x, mobileData: true }));
+  transfers?.setMetered(key, true);
   void tick();
 }
 
@@ -335,9 +339,10 @@ export type ToDownload = { info: PlaybackInfo; sizes?: ItemSizes | null };
 
 /**
  * Queues items at a quality: each at the choice the quality starts it on (the original when it's smaller, see
- * defaultQuality). Items already downloaded or under way are left as they are. Returns why any couldn't be.
+ * defaultQuality), over mobile data or only on Wi-Fi. Items already downloaded or under way are left as they are.
+ * Returns why any couldn't be.
  */
-export function addDownloads(items: ToDownload[], quality: DownloadQuality): string[] {
+export function addDownloads(items: ToDownload[], quality: DownloadQuality, mobileData: boolean): string[] {
   load();
   const server = session().server;
   if (!server || !transfers) return ['Downloads don’t work on this phone.'];
@@ -369,6 +374,7 @@ export function addDownloads(items: ToDownload[], quality: DownloadQuality): str
       duration: info.duration,
       quality: q,
       plan,
+      mobileData,
       state: 'queued',
       progress: 0,
       total: predicted(q) ?? (q === 'original' ? null : estimatedBytes(q, info.duration)),
@@ -448,10 +454,10 @@ export function retryDownload(key: string) {
 }
 
 /**
- * Downloads an outdated download again from the server's newer file, at the quality it had: the old copy goes first.
- * Returns why it couldn't, or null.
+ * Downloads an outdated download again from the server's newer file, at the quality it had (over mobile data or only on
+ * Wi-Fi): the old copy goes first. Returns why it couldn't, or null.
  */
-export async function updateDownload(key: string): Promise<string | null> {
+export async function updateDownload(key: string, mobileData: boolean): Promise<string | null> {
   const d = state.list.find((x) => x.key === key);
   if (!d) return null;
   const { data } = await fetchClient
@@ -460,7 +466,7 @@ export async function updateDownload(key: string): Promise<string | null> {
   if (!data) return 'The server can’t be reached.';
   const sizes = (await downloadSizes([d.itemId]))?.get(d.itemId);
   removeDownload(key);
-  return addDownloads([{ info: data, sizes }], d.quality)[0] ?? null;
+  return addDownloads([{ info: data, sizes }], d.quality, mobileData)[0] ?? null;
 }
 
 /**
@@ -592,6 +598,7 @@ function transfer(d: Download, path: string) {
       title: d.seriesTitle ? `${d.seriesTitle} · ${d.title}` : d.title,
       growing: isConverted(d),
       duration: d.duration,
+      metered: mayUseMobileData(d),
     });
     update(d.key, (x) => ({ ...x, state: 'downloading' }));
   } catch (e) {
@@ -748,7 +755,6 @@ async function sendDiscStates(list: Download[]) {
 export function startDownloads() {
   load();
   if (!transfers || timer) return;
-  transfers.setAllowMetered(mobileDataAllowed());
   timer = setInterval(() => {
     // Also until each download's pictures were looked at (the first tick may come before the sign-in is read).
     if (AppState.currentState === 'active' && state.list.some((d) => isActive(d) || (d.discState && !d.discState.sent) || !picturesChecked.has(d.key))) void tick();
