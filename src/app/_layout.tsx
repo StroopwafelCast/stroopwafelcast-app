@@ -9,6 +9,7 @@ import { AppState } from 'react-native';
 import { ApiError } from '@/api/client';
 import { startDownloads } from '@/lib/downloads';
 import { appTooOld } from '@/lib/features';
+import { watch as watchNetwork } from '@/lib/network';
 import { checkReachable, watchReachable } from '@/lib/reachable';
 import { loadSession, refreshServer, useSession } from '@/lib/session';
 import { sendWatchQueue, startWatchSync } from '@/lib/watch-sync';
@@ -34,6 +35,7 @@ export default function RootLayout() {
   const { loaded, server, token } = useSession();
 
   useEffect(() => {
+    watchNetwork();
     loadSession()
       .finally(() => SplashScreen.hideAsync())
       .then(() => {

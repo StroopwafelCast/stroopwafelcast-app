@@ -19,7 +19,8 @@ export const QUALITY_BOXES: Record<Exclude<Quality, 'auto'>, [number, number]> =
   '480': [854, 480],
 };
 
-function smallerThanSource(info: Pick<PlaybackInfo, 'video'>, q: Exclude<Quality, 'auto'>) {
+/** Whether the film is larger than the size (so the size is a smaller transcode of it). */
+export function smallerThanSource(info: Pick<PlaybackInfo, 'video'>, q: Exclude<Quality, 'auto'>) {
   const [w, h] = QUALITY_BOXES[q];
   const width = info.video?.width ?? 0;
   const height = info.video?.height ?? 0;

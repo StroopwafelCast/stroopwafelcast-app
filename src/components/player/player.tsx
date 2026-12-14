@@ -16,6 +16,7 @@ import { UpNext } from '@/components/player/up-next';
 import { useActivity } from '@/components/player/use-activity';
 import { usePreview } from '@/components/player/use-preview';
 import { useSubtitleCues } from '@/components/player/use-subtitle-cues';
+import { autoStart, useAutoQuality } from '@/components/player/use-auto-quality';
 import { useTapSeek } from '@/components/player/use-tap-seek';
 import { Button, ErrorText, Loading } from '@/components/ui';
 import type { Download } from '@/lib/download-state';
@@ -46,6 +47,8 @@ type Attempt = {
   audioIndex: number | null;
   burn: string | null;
   quality: Quality;
+  /** What Auto plays (quality Auto only): "auto" for the film as it is, or a size for the connection or mobile data. */
+  level: Quality;
   /** A DVD title's angle (1 without angle blocks). */
   angle: number;
 };
@@ -147,15 +150,27 @@ export function Player({
     return { track, discSub, quality: (qualities as string[]).includes(saved) ? saved : 'auto' };
   });
   const [session] = useState(newSession);
+  const screen = [
+    PixelRatio.getPixelSizeForLayoutSize(Math.max(width, height)),
+    PixelRatio.getPixelSizeForLayoutSize(Math.min(width, height)),
+  ] as const;
+  // Auto's start: a stream from the server (a download or a DVD title plays as it is).
+  const [start0] = useState(() => (local || disc ? { level: 'auto' as Quality, test: false } : autoStart(info, screen)));
   const [attempt, setAttempt] = useState<Attempt>({
     index: 0,
     start,
     audioIndex: defaultAudio,
     burn: first.track && !first.track.text ? first.track.key : null,
     quality: first.quality,
+    level: start0.level,
     angle: playing?.angle ?? disc?.angle ?? 1,
   });
-  const planFor = useCallback((a: Attempt) => (local ? LOCAL_PLAN : plannedMethods(info, caps, a)), [local, info, caps]);
+  /** The size the stream is asked for: the one picked, or Auto's. */
+  const sizeOf = (a: Attempt): Quality => (a.quality === 'auto' ? a.level : a.quality);
+  const planFor = useCallback(
+    (a: Attempt) => (local ? LOCAL_PLAN : plannedMethods(info, caps, { ...a, quality: a.quality === 'auto' ? a.level : a.quality })),
+    [local, info, caps],
+  );
   const plan = planFor(attempt);
   const method = plan.methods[attempt.index];
   // Up next needs the server (the next episode may not be on the phone).
@@ -193,6 +208,22 @@ export function Player({
   });
   // Whether this attempt's stream has played (reached readyToPlay).
   const started = useRef(false);
+  // Whether the viewer wants it playing (not paused): buffering then is a stall.
+  const wanted = useRef(true);
+  // Auto: where it starts, and its level as the connection (or mobile data) changes. A download or a DVD title plays as it is.
+  const auto = useAutoQuality({
+    player,
+    info,
+    enabled: !local && !disc && attempt.quality === 'auto',
+    test: start0.test,
+    level: attempt.level,
+    setLevel: (level, restart) =>
+      setAttempt((a) => (restart ? { ...a, level, index: 0, start: positionRef.current } : { ...a, level })),
+    status,
+    attempt,
+    wanted: () => wanted.current,
+    screen,
+  });
   useEffect(() => {
     started.current = false;
   }, [attempt]);
@@ -202,7 +233,7 @@ export function Player({
 
   // Load the stream for this attempt.
   useEffect(() => {
-    if (!method) return;
+    if (!method || !auto.ready) return;
     const box = {
       width: PixelRatio.getPixelSizeForLayoutSize(Math.max(width, height)),
       height: PixelRatio.getPixelSizeForLayoutSize(Math.min(width, height)),
@@ -212,7 +243,7 @@ export function Player({
       session,
       audio: method === 'direct' ? undefined : (attempt.audioIndex ?? undefined),
       box,
-      quality: attempt.quality === 'auto' ? undefined : attempt.quality,
+      quality: sizeOf(attempt) === 'auto' ? undefined : sizeOf(attempt),
       burn: attempt.burn,
       title: disc?.title,
       angle: attempt.angle,
@@ -221,6 +252,7 @@ export function Player({
     let waiting: { remove: () => void } | undefined;
     const begin = () => {
       if (method === 'direct' && attempt.start > 0) setTime(player, attempt.start);
+      wanted.current = true;
       player.play();
     };
     player
@@ -245,12 +277,12 @@ export function Player({
       waiting?.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt]);
+  }, [attempt, auto.ready]);
 
   /** The same stream again from where it got to (after a long pause, or when it broke off after playing). */
   const restart = useCallback(() => setAttempt((a) => ({ ...a, start: positionRef.current })), []);
   /** New audio, subtitles burned in or a size: planned afresh, from where it got to. */
-  const change = (options: Partial<Pick<Attempt, 'audioIndex' | 'burn' | 'quality' | 'angle'>>) =>
+  const change = (options: Partial<Pick<Attempt, 'audioIndex' | 'burn' | 'quality' | 'level' | 'angle'>>) =>
     setAttempt((a) => ({ ...a, ...options, index: 0, start: positionRef.current }));
 
   // A failure or a stall moves on to the next method, from where it got to.
@@ -356,6 +388,7 @@ export function Player({
   }, [isPlaying]);
   function resume() {
     const idle = pausedAt.current == null ? 0 : Date.now() - pausedAt.current;
+    wanted.current = true;
     if (method && isConverted(method) && idle > (method === 'transcode' ? TRANSCODE_LONG_PAUSE_MS : LONG_PAUSE_MS)) restart();
     else player.play();
   }
@@ -525,11 +558,16 @@ export function Player({
             ? [
                 {
                   title: 'Quality',
-                  options: [{ key: 'auto', label: 'Auto' }, ...qualities.map((q) => ({ key: q, label: `${q}p` }))],
+                  options: [
+                    // "Auto · 480p" while Auto plays a smaller size (for the connection or mobile data).
+                    { key: 'auto', label: 'Auto', detail: attempt.quality === 'auto' && attempt.level !== 'auto' ? `${attempt.level}p` : undefined },
+                    ...qualities.map((q) => ({ key: q, label: `${q}p` })),
+                  ],
                   selected: attempt.quality,
                   onSelect: (key: string) => {
                     store('quality', key);
-                    change({ quality: key as Quality });
+                    // Auto picked: the best it may play (on mobile data, the limit), and it follows the connection from there.
+                    change(key === 'auto' ? { quality: 'auto', level: auto.levels[0].quality } : { quality: key as Quality });
                   },
                 },
               ]
@@ -556,6 +594,7 @@ export function Player({
       {status !== 'readyToPlay' && (
         <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
           <Loading />
+          {auto.checking && <Text style={styles.checking}>Checking the connection…</Text>}
         </View>
       )}
       {controls && (
@@ -598,8 +637,10 @@ export function Player({
             <Pressable
               onPress={() => {
                 setTouched((n) => n + 1);
-                if (isPlaying) player.pause();
-                else resume();
+                if (isPlaying) {
+                  wanted.current = false;
+                  player.pause();
+                } else resume();
               }}
               hitSlop={12}
               accessibilityLabel={isPlaying ? 'Pause' : 'Play'}>
@@ -672,6 +713,7 @@ export function Player({
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#000' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.md, padding: space.xl },
+  checking: { color: colors.textMuted, fontSize: text.small },
   overlay: { backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'space-between' },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.lg, paddingTop: space.lg },
   title: { color: colors.text, fontSize: text.title, fontWeight: '600', flex: 1 },
