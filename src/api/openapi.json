@@ -3329,6 +3329,52 @@
         }
       }
     },
+    "/api/files/{id}/subtitles/{key}/pictures": {
+      "get": {
+        "tags": [
+          "Playback"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PictureSubtitlePage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/downloads/{download}": {
       "get": {
         "tags": [
@@ -7122,6 +7168,16 @@
               },
               {
                 "$ref": "#/components/schemas/XtreamAccountResponse"
+              }
+            ]
+          },
+          "server": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TvheadendServerResponse"
               }
             ]
           }
@@ -11175,7 +11231,8 @@
         "enum": [
           "Playlist",
           "Guide",
-          "Xtream"
+          "Xtream",
+          "Tvheadend"
         ]
       },
       "LiveTvSourcesResponse": {
@@ -11742,6 +11799,87 @@
           }
         }
       },
+      "PictureSubtitlePage": {
+        "required": [
+          "complete",
+          "next",
+          "width",
+          "height",
+          "units"
+        ],
+        "type": "object",
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PictureUnit"
+            }
+          }
+        }
+      },
+      "PictureUnit": {
+        "required": [
+          "start",
+          "end",
+          "forced",
+          "x",
+          "y",
+          "width",
+          "height",
+          "png"
+        ],
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "number",
+            "format": "double"
+          },
+          "end": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "forced": {
+            "type": "boolean"
+          },
+          "x": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "y": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "png": {
+            "type": "string"
+          }
+        }
+      },
       "PlatformResponse": {
         "required": [
           "os",
@@ -12159,7 +12297,8 @@
           "forced",
           "isDefault",
           "burnable",
-          "discStream"
+          "discStream",
+          "pictures"
         ],
         "type": "object",
         "properties": {
@@ -12196,6 +12335,9 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "pictures": {
+            "type": "boolean"
           }
         }
       },
@@ -12342,7 +12484,8 @@
       "PlaylistKind": {
         "enum": [
           "M3u",
-          "Xtream"
+          "Xtream",
+          "Tvheadend"
         ]
       },
       "PlaylistOrderRequest": {
@@ -12610,6 +12753,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "server": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TvheadendServerResponse"
+              }
+            ]
           }
         }
       },
@@ -16108,6 +16261,26 @@
                 "$ref": "#/components/schemas/SignalLevel"
               }
             ]
+          }
+        }
+      },
+      "TvheadendServerResponse": {
+        "required": [
+          "name",
+          "version",
+          "checkedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

@@ -13,6 +13,7 @@ const track = (key: string, language: string | null, extra: Partial<Track> = {})
   isDefault: false,
   burnable: false,
   discStream: null,
+  pictures: false,
   ...extra,
 });
 
@@ -58,5 +59,22 @@ describe('discSubtitleStart', () => {
 
   it('has nothing for a title without the disc’s subtitles', () => {
     expect(discSubtitleStart(tracks, null, 'en', 'en')).toBeNull();
+  });
+});
+
+describe('picture subtitles the app draws', () => {
+  const pgs = track('e6', 'nl', { text: false, burnable: true, pictures: true });
+  const forced = track('e7', 'en', { text: false, burnable: true, pictures: true, forced: true, label: 'English (forced)' });
+
+  it('start by themselves after text, only when the server sends them as pictures', () => {
+    expect(startSubtitle([pgs], null, 'nl', 'en', true)?.key).toBe('e6');
+    expect(startSubtitle([pgs, track('e2', 'nl')], null, 'nl', 'en', true)?.key).toBe('e2');
+    expect(startSubtitle([pgs], null, 'nl', 'en', false)).toBeUndefined();
+  });
+
+  it('take a forced picture track, which costs no transcode now', () => {
+    expect(startSubtitle([forced], null, 'off', 'en', true)?.key).toBe('e7');
+    expect(trackFor([forced], choiceOf(forced), true)?.key).toBe('e7');
+    expect(trackFor([forced], choiceOf(forced), false)).toBeUndefined();
   });
 });
