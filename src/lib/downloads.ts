@@ -156,6 +156,44 @@ export function savedDiscUnits(d: Download, key: string): { units: Schemas['DvdM
   }
 }
 
+/** A file's picture subtitles saved beside a download (the app draws them), with the frame they're placed on. */
+export function savedPictureUnits(
+  d: Download,
+  key: string,
+): { units: Schemas['PictureUnit'][]; frame: { width: number; height: number }; error: null } | null {
+  const json = savedSubtitle(d, key);
+  if (json == null) return null;
+  try {
+    const saved = JSON.parse(json) as { units: Schemas['PictureUnit'][]; width: number; height: number };
+    return { units: saved.units, frame: { width: saved.width, height: saved.height }, error: null };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Every picture subtitle of a file's track, for the app to draw offline (an embedded track is read out of the file by
+ * the server first, so it's asked for until it's done). Null when they couldn't be read.
+ */
+async function pictureUnits(fileId: string, key: string) {
+  const units: Schemas['PictureUnit'][] = [];
+  let offset = 0;
+  for (const until = Date.now() + DISC_SUBTITLES_MS; Date.now() < until; ) {
+    const { data, error } = await fetchClient
+      .GET('/api/files/{id}/subtitles/{key}/pictures', { params: { path: { id: fileId, key }, query: { offset } } })
+      .catch(() => ({ data: undefined, error: undefined }));
+    if (error) return null;
+    if (data) {
+      units.push(...data.units);
+      offset = data.next;
+      if (data.complete) return { units: mergeUnits([], units), width: data.width, height: data.height };
+      if (data.units.length > 0) continue;
+    }
+    await new Promise((r) => setTimeout(r, 5000));
+  }
+  return null;
+}
+
 /** Whether the server converts a DVD's film for downloading. */
 const serverDownloadsDiscs = () => hasFeature(session().server, 'dvd-downloads');
 
@@ -674,6 +712,21 @@ async function finish(d: Download) {
     }
     const name = `subtitle-${i}.vtt`;
     if (await saveFrom(`/api/files/${d.fileId}/subtitles/${encodeURIComponent(track.key)}.vtt`, name)) subtitles[track.key] = name;
+  }
+  // Picture subtitles (PGS, DVD) the app draws, from the server's pictures.
+  const pictures = hasFeature(session().server, 'picture-subtitles')
+    ? (info?.subtitles ?? []).filter((t) => !t.text && t.pictures && t.discStream == null)
+    : [];
+  for (const [i, track] of pictures.entries()) {
+    const read = await pictureUnits(d.fileId, track.key);
+    if (!read) continue;
+    const name = `picture-subtitles-${i}.json`;
+    try {
+      new File(folder, name).writeSync(JSON.stringify(read));
+      subtitles[track.key] = name;
+    } catch {
+      // Not saved: played without them.
+    }
   }
   // A DVD's own subtitles: the app draws them, from their units.
   const discTitle = info?.disc?.title;

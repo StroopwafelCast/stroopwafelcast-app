@@ -11,6 +11,7 @@ import { $api, fetchClient, type PlaybackInfo, serverHeaders, serverUrl } from '
 import { OptionsPanel, type Section } from '@/components/player/options-panel';
 import { SeekBar } from '@/components/player/seek-bar';
 import { DiscSubtitles, useDiscUnits } from '@/components/player/disc-subtitles';
+import { PictureSubtitles, usePictureUnits } from '@/components/player/picture-subtitles';
 import { SubtitleOverlay } from '@/components/player/subtitle-overlay';
 import { UpNext } from '@/components/player/up-next';
 import { useActivity } from '@/components/player/use-activity';
@@ -23,11 +24,20 @@ import type { Download } from '@/lib/download-state';
 import { savedSegments } from '@/lib/downloads';
 import { reportProgress } from '@/lib/watch-sync';
 import { containRect } from '@/lib/disc/picture-rect';
+import { useFeature } from '@/lib/features';
 import { clock, episodeLabel } from '@/lib/format';
 import { type Plan, plannedMethods, type Quality, qualityChoices } from '@/lib/plan';
 import { store, stored } from '@/lib/preferences';
 import { isConverted, type Method, needsKeyframe, streamPath } from '@/lib/stream';
-import { choiceOf, type DiscSubtitle, discSubtitleStart, startSubtitle, type SubtitleChoice, usable } from '@/lib/subtitle-choice';
+import {
+  choiceOf,
+  type DiscSubtitle,
+  discSubtitleStart,
+  drawn,
+  startSubtitle,
+  type SubtitleChoice,
+  usable,
+} from '@/lib/subtitle-choice';
 import { colors, radius, space, text } from '@/theme';
 import { mediaCapabilities } from '../../../modules/media-caps';
 
@@ -135,16 +145,23 @@ export function Player({
       : (info.audio.find((a) => a.isDefault) ?? info.audio[0])?.index) ?? null;
   // A DVD's title: transcoded from the disc, its own subtitles drawn by the app.
   const disc = info.disc ?? null;
-  // Text subtitles the app draws, and picture subtitles when the server can burn them in; a disc's own, drawn here.
+  // Picture subtitles (PGS, DVD) the app draws itself when the server sends them as pictures; a download draws the ones
+  // saved beside it.
+  const serverPictures = useFeature('picture-subtitles');
+  const drawsPictures = !!local || serverPictures;
+  // Subtitles the app draws (text, pictures), and other picture subtitles when the server can burn them in; a disc's
+  // own, drawn here.
   const subtitleTracks = disc
     ? info.subtitles.filter((t) => t.discStream != null && (!local || !!local.subtitles?.[t.key]))
     : local
-      ? info.subtitles.filter((t) => t.text && !!local.subtitles?.[t.key])
-      : info.subtitles.filter((t) => usable(t) && (t.text || info.canTranscode));
+      ? info.subtitles.filter((t) => drawn(t, true) && !!local.subtitles?.[t.key])
+      : info.subtitles.filter((t) => usable(t, drawsPictures) && (drawn(t, drawsPictures) || info.canTranscode));
   const [first] = useState(() => {
     const audioLanguage = info.audio.find((a) => a.index === defaultAudio)?.language;
     const preferred = stored('subtitles', 'off');
-    const track = disc ? undefined : startSubtitle(subtitleTracks, info.showSubtitles ?? null, preferred, audioLanguage);
+    const track = disc
+      ? undefined
+      : startSubtitle(subtitleTracks, info.showSubtitles ?? null, preferred, audioLanguage, drawsPictures);
     const discSub = disc ? discSubtitleStart(subtitleTracks, playing?.subtitle, preferred, audioLanguage) : null;
     const saved = stored('quality', 'auto') as Quality;
     return { track, discSub, quality: (qualities as string[]).includes(saved) ? saved : 'auto' };
@@ -160,7 +177,7 @@ export function Player({
     index: 0,
     start,
     audioIndex: defaultAudio,
-    burn: first.track && !first.track.text ? first.track.key : null,
+    burn: first.track && !drawn(first.track, drawsPictures) ? first.track.key : null,
     quality: first.quality,
     level: start0.level,
     angle: playing?.angle ?? disc?.angle ?? 1,
@@ -179,7 +196,9 @@ export function Player({
   const [localAudio, setLocalAudio] = useState(() => Math.max(0, info.audio.findIndex((a) => a.index === defaultAudio)));
   // Film time = offset + the player's time: converted streams start at 0 where they were asked to start.
   const offset = method && isConverted(method) ? attempt.start : 0;
-  const [subtitle, setSubtitle] = useState<string | null>(first.track?.text ? first.track.key : null);
+  /** The subtitles the app draws: text (as cues) or pictures. */
+  const [subtitle, setSubtitle] = useState<string | null>(first.track && drawn(first.track, drawsPictures) ? first.track.key : null);
+  const subtitleTrack = info.subtitles.find((t) => t.key === subtitle);
   const [discSub, setDiscSub] = useState<DiscSubtitle | null>(first.discSub);
   const [failed, setFailed] = useState<string | null>(null);
   const [controls, setControls] = useState(true);
@@ -421,7 +440,12 @@ export function Player({
     void report(true).finally(() => router.replace({ pathname: '/play/[id]', params: { id: nextEpisode.id } }));
   }
 
-  const cues = useSubtitleCues(info, subtitle, local);
+  const cues = useSubtitleCues(info, subtitleTrack?.text ? subtitle : null, local);
+  const pictures = usePictureUnits({
+    fileId: info.fileId,
+    trackKey: subtitleTrack && !subtitleTrack.text ? subtitleTrack.key : null,
+    local,
+  });
   // A disc's previews are of its main title.
   const preview = usePreview(info.fileId, !disc || disc.isMain);
   const discUnits = useDiscUnits({
@@ -497,8 +521,8 @@ export function Player({
     }
     if (!track) store('subtitles', 'off');
     else if (track.language) store('subtitles', track.language);
-    if (track && !track.text) {
-      // A picture subtitle: the server draws it in (a transcode from here).
+    if (track && !drawn(track, drawsPictures)) {
+      // A picture subtitle the app can't draw: the server draws it in (a transcode from here).
       setSubtitle(null);
       if (attempt.burn !== track.key) change({ burn: track.key });
       return;
@@ -678,7 +702,19 @@ export function Player({
           storage={{ width: info.video.width ?? 720, height: info.video.height ?? 576 }}
         />
       )}
-      {cues.error && <Text style={[styles.notice, { bottom: controls ? 72 : 20 }]}>{cues.error}</Text>}
+      {subtitleTrack && !subtitleTrack.text && (
+        <PictureSubtitles
+          units={pictures.units}
+          frame={pictures.frame}
+          time={position}
+          video={{ width: info.video?.width ?? 1920, height: info.video?.height ?? 1080 }}
+          picture={picture}
+          box={{ width, height }}
+        />
+      )}
+      {(cues.error ?? pictures.error) && (
+        <Text style={[styles.notice, { bottom: controls ? 72 : 20 }]}>{cues.error ?? pictures.error}</Text>
+      )}
       {inIntro && !upNext && intro && (
         <Pressable
           style={[styles.skip, { bottom: controls ? 72 : 20, right: insets.right + space.xl }]}

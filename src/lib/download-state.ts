@@ -49,7 +49,7 @@ export type Download = {
   message?: string | null;
   /** The video, once downloaded. */
   path?: string | null;
-  /** Text subtitles saved beside it, by the track's key. */
+  /** Subtitles saved beside it (text, a DVD's units, a file's pictures), by the track's key. */
   subtitles?: Record<string, string>;
   addedAt: number;
   /** An earlier app's position watched offline, not yet told to the server: moved into the watch queue at start. */
