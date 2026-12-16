@@ -5,7 +5,7 @@ server, on Android (iPhone later). Music stays with the music apps the server wo
 it (signing in with a token, what the app sends) is in the server's
 [docs/phone-app.md](https://github.com/StroopwafelCast/stroopwafelcast/blob/main/docs/phone-app.md).
 
-Releases put the APK on GitHub's releases page; CI also builds one of every push to `dev` (Actions → Android app → the
+Releases put the APK on GitHub's releases page; CI also builds one of every push to `dev` (Actions → App → the
 run → Artifacts). Both install on a phone that allows apps from unknown sources.
 
 ## The project
@@ -78,6 +78,10 @@ npx expo prebuild -p android
 `npm run android` builds a debug app, installs it on the running emulator or phone and starts Metro for live reloading.
 An emulator reaches the computer it runs on at `10.0.2.2`, so a server there is `http://10.0.2.2:<port>`.
 
+**iPhone:** not yet. CI builds it without signing on a macOS runner (the workflow's iOS job, not a required check),
+which shows whether it builds but makes nothing to install. Downloads and the check of what the phone decodes are
+Android-only modules (`modules/`), which an iPhone build leaves out.
+
 ## Signing
 
 Release builds are signed with the app's key when `STROOPWAFELCAST_KEYSTORE` names its keystore (with
@@ -89,7 +93,7 @@ over this one: Android asks to remove the app first, which loses its sign-in.
 ## Releasing
 
 Set the version in `package.json` (the app reports it to the server, which can ask for a newer app with
-`minAppVersion`), merge `dev` into `main`, then tag `main`: `git tag v0.1.0 && git push origin v0.1.0`. The Android app
+`minAppVersion`), merge `dev` into `main`, then tag `main`: `git tag v0.1.0 && git push origin v0.1.0`. The App
 workflow checks that the tag matches `package.json`, builds the APK with the app's key (a release fails without it) and
 adds `StroopwafelCast-0.1.0.apk` to the release `v0.1.0`, made as a draft when there's none yet; its notes are yours to
 write before publishing it.

@@ -1,10 +1,10 @@
-# The Android app: checks (types, lint, unit tests) and an installable APK, kept as the artifact
-# stroopwafelcast-app-<version>. Pushes to main and dev sign it with the app's key from the repo's secrets (README), so
+# The app: checks (types, lint, unit tests), an iOS build without signing (not installable: it shows the app builds
+# for iPhone), and an installable Android APK, kept as the artifact stroopwafelcast-app-<version>. Pushes to main and dev sign it with the app's key from the repo's secrets (README), so
 # each build installs over the last; PRs get the debug key.
 #   A version tag (git tag v0.1.0 && git push origin v0.1.0; the tag must match package.json's version) adds
 #   StroopwafelCast-0.1.0.apk, signed with the app's key, to the release v0.1.0, made as a draft when there's none yet
 #   (its notes are yours to write). Tags build in this workflow so the build number (its run number) keeps rising.
-name: Android app
+name: App
 
 on:
   push:
@@ -120,6 +120,35 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 30
           if-no-files-found: error
+
+  # Builds for iPhone without signing, so nothing to install yet: it catches what doesn't build for iOS. Not a
+  # required check, and not run on tags (a release is Android only so far).
+  ios:
+    name: iOS
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: xcodebuild -version
+
+      - name: iOS project
+        run: |
+          npx expo prebuild -p ios --no-install
+          cd ios && pod install
+
+      - name: Build
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace StroopwafelCast.xcworkspace -scheme StroopwafelCast -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build \
+            | xcbeautify --renderer github-actions
 
   # Its own job, so only this one can write to the repo.
   release:
