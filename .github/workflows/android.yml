@@ -1,11 +1,15 @@
 # The Android app: checks (types, lint, unit tests) and an installable APK, kept as the artifact
 # stroopwafelcast-app-<version>. Pushes to main and dev sign it with the app's key from the repo's secrets (README), so
 # each build installs over the last; PRs get the debug key.
+#   A version tag (git tag v0.1.0 && git push origin v0.1.0; the tag must match package.json's version) adds
+#   StroopwafelCast-0.1.0.apk, signed with the app's key, to the release v0.1.0, made as a draft when there's none yet
+#   (its notes are yours to write). Tags build in this workflow so the build number (its run number) keeps rising.
 name: Android app
 
 on:
   push:
     branches: [main, dev]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -39,6 +43,8 @@ jobs:
     name: APK
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -59,11 +65,20 @@ jobs:
           restore-keys: gradle-
       - run: npm ci
 
+      # The app reports package.json's version (to the server, for minAppVersion), so a tag must name that version.
       - name: Version
         id: version
         run: |
           version="$(node -p "require('./package.json').version")"
-          echo "version=$version-$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            if [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+              echo "::error::The tag $GITHUB_REF_NAME doesn't match package.json's version $version."
+              exit 1
+            fi
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=$version-$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          fi
           echo "STROOPWAFELCAST_VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
 
       - name: Android project
@@ -77,7 +92,12 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         if: github.event_name != 'pull_request'
         run: |
-          if [ -z "$KEYSTORE" ]; then echo "No ANDROID_KEYSTORE secret: the debug key signs this build."; exit 0; fi
+          if [ -z "$KEYSTORE" ]; then
+            # A release signed with the debug key wouldn't install over the app.
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "::error::No ANDROID_KEYSTORE secret for a release."; exit 1; fi
+            echo "No ANDROID_KEYSTORE secret: the debug key signs this build."
+            exit 0
+          fi
           echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/stroopwafelcast.jks"
           {
             echo "STROOPWAFELCAST_KEYSTORE=$RUNNER_TEMP/stroopwafelcast.jks"
@@ -100,3 +120,30 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 30
           if-no-files-found: error
+
+  # Its own job, so only this one can write to the repo.
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [checks, apk]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: stroopwafelcast-app-${{ needs.apk.outputs.version }}
+
+      - name: Add it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.apk.outputs.version }}
+        run: |
+          mv app-release.apk "StroopwafelCast-$VERSION.apk"
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --draft --verify-tag --title "StroopwafelCast for Android $VERSION" --notes ''
+          fi
+          gh release upload "$TAG" "StroopwafelCast-$VERSION.apk" --clobber

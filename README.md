@@ -5,8 +5,8 @@ server, on Android (iPhone later). Music stays with the music apps the server wo
 it (signing in with a token, what the app sends) is in the server's
 [docs/phone-app.md](https://github.com/StroopwafelCast/stroopwafelcast/blob/main/docs/phone-app.md).
 
-Not released yet: CI builds an APK of every push to `dev` (Actions → Android app → the run → Artifacts), which installs
-on a phone that allows apps from unknown sources.
+Releases put the APK on GitHub's releases page; CI also builds one of every push to `dev` (Actions → Android app → the
+run → Artifacts). Both install on a phone that allows apps from unknown sources.
 
 ## The project
 
@@ -85,6 +85,14 @@ Release builds are signed with the app's key when `STROOPWAFELCAST_KEYSTORE` nam
 `stroopwafelcast`); otherwise with the debug key. CI takes the keystore from the secrets `ANDROID_KEYSTORE` (base64),
 `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_PASSWORD`, on pushes only. An APK signed with another key doesn't install
 over this one: Android asks to remove the app first, which loses its sign-in.
+
+## Releasing
+
+Set the version in `package.json` (the app reports it to the server, which can ask for a newer app with
+`minAppVersion`), merge `dev` into `main`, then tag `main`: `git tag v0.1.0 && git push origin v0.1.0`. The Android app
+workflow checks that the tag matches `package.json`, builds the APK with the app's key (a release fails without it) and
+adds `StroopwafelCast-0.1.0.apk` to the release `v0.1.0`, made as a draft when there's none yet; its notes are yours to
+write before publishing it.
 
 ## License
 
