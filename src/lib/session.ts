@@ -1,7 +1,10 @@
+import { File, Paths } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
 
 import { checkServer, serverTooOld } from './discovery';
+import { forgetPreferences } from './preferences';
 
 /** A server the app has used: found again by its id when its address changes (lib/discovery.ts). */
 export type Server = {
@@ -55,8 +58,26 @@ export function useSession(): State {
   );
 }
 
+/**
+ * An iPhone keeps SecureStore (the Keychain) when the app is deleted, so a new install would still be signed in. The
+ * app's documents do go, so when this file is not there, the install is new and everything from before is removed. The
+ * file is written first: if that fails, the sign-in stays, or each start would remove it. Android removes both.
+ */
+async function forgetEarlierInstall() {
+  if (Platform.OS !== 'ios') return;
+  const installed = new File(Paths.document, 'installed');
+  if (installed.exists) return;
+  installed.writeSync('');
+  const servers: Server[] = JSON.parse((await SecureStore.getItemAsync(SERVERS)) ?? '[]');
+  for (const server of servers) await SecureStore.deleteItemAsync(tokenKey(server.id));
+  await SecureStore.deleteItemAsync(CURRENT);
+  await SecureStore.deleteItemAsync(SERVERS);
+  await forgetPreferences();
+}
+
 /** Reads the servers, the one in use and its token. */
 export async function loadSession() {
+  await forgetEarlierInstall().catch((e) => console.warn('Could not remove what an earlier install kept', e));
   const servers: Server[] = JSON.parse((await SecureStore.getItemAsync(SERVERS)) ?? '[]');
   const currentId = await SecureStore.getItemAsync(CURRENT);
   const server = servers.find((s) => s.id === currentId) ?? null;
