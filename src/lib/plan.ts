@@ -34,7 +34,7 @@ export function qualityChoices(info: Pick<PlaybackInfo, 'video' | 'canTranscode'
 }
 
 /** Containers Media3 reads as they are. */
-const CONTAINERS = new Set(['mp4', 'mov', 'mkv', 'webm', 'avi', 'ts']);
+const CONTAINERS = ['mp4', 'mov', 'mkv', 'webm', 'avi', 'ts'];
 
 /** ffprobe's codec names → Android's decoder MIME types. */
 const VIDEO_MIME: Record<string, string> = {
@@ -165,7 +165,9 @@ export function plannedMethods(
   if (info.video && !videoSupported(info.video, caps))
     return transcodeOnly(`This phone can’t play ${videoName(info.video)} video, and the server has no ffmpeg to transcode it.`);
 
-  const container = CONTAINERS.has(info.container ?? '');
+  // Apple's players play the sound without a picture for HEVC tagged "hev1"; the server's copy is tagged "hvc1".
+  const hiddenPicture = !!caps.containers && info.video?.codecTag === 'hev1';
+  const container = (caps.containers ?? CONTAINERS).includes(info.container ?? '') && !hiddenPicture;
   if (!audio) return container ? { methods: ['direct'] } : transcodeOnly('This file can’t be played on this phone.');
   const methods: Method[] = [];
   const audioOk = audioSupported(audio, caps);

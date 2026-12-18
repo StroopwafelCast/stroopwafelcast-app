@@ -31,6 +31,7 @@ const video = (extra: Partial<Video> = {}): Video => ({
   codecString: null,
   bitrate: null,
   interlaced: false,
+  codecTag: null,
   ...extra,
 });
 
