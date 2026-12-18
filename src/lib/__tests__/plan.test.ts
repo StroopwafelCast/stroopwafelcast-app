@@ -1,5 +1,5 @@
 import type { PlaybackInfo } from '@/api/client';
-import type { MediaCapabilities } from '../../../modules/media-caps';
+import { IPHONE, type MediaCapabilities } from '../../../modules/media-caps';
 import { plannedMethods, qualityChoices, videoSupported } from '../plan';
 
 type Info = Pick<PlaybackInfo, 'audio' | 'canTranscode' | 'container' | 'video'>;
@@ -31,6 +31,7 @@ const video = (codec: string, extra: Partial<Video> = {}): Video => ({
   codecString: null,
   bitrate: null,
   interlaced: false,
+  codecTag: null,
   ...extra,
 });
 
@@ -125,5 +126,26 @@ describe('qualityChoices', () => {
     expect(qualityChoices(info())).toEqual(['720', '480']);
     expect(qualityChoices(info({ video: video('hevc', { width: 3840, height: 1600 }) }))).toEqual(['1440', '1080', '720', '480']);
     expect(qualityChoices(info({ canTranscode: false }))).toEqual([]);
+  });
+});
+
+describe('plannedMethods on an iPhone', () => {
+  it('never plays MKV as it is', () => {
+    expect(plannedMethods(info(), IPHONE).methods).toEqual(['remux', 'audio', 'transcode']);
+    expect(plannedMethods(info({ container: 'mp4' }), IPHONE).methods).toEqual(['direct', 'remux', 'audio', 'transcode']);
+  });
+
+  it('copies HEVC in 10 bits and HDR, and converts what AVPlayer has no decoder for', () => {
+    const hdr = video('hevc', { bitDepth: 10, hdr: 'HDR10', width: 3840, height: 2160 });
+    expect(plannedMethods(info({ video: hdr, audio: [audio('ac3')] }), IPHONE).methods).toEqual(['audio', 'transcode']);
+    expect(plannedMethods(info({ video: video('av1') }), IPHONE).methods).toEqual(['transcode']);
+    expect(plannedMethods(info({ video: video('h264', { bitDepth: 10 }) }), IPHONE).methods).toEqual(['transcode']);
+  });
+
+  it('has HEVC tagged hev1 copied, which AVPlayer shows no picture for', () => {
+    const tagged = (codecTag: string) => info({ container: 'mp4', video: video('hevc', { codecTag }) });
+    expect(plannedMethods(tagged('hev1'), IPHONE).methods).toEqual(['remux', 'audio', 'transcode']);
+    expect(plannedMethods(tagged('hvc1'), IPHONE).methods[0]).toBe('direct');
+    expect(plannedMethods(tagged('hev1'), phone).methods[0]).toBe('direct');
   });
 });

@@ -80,7 +80,8 @@ An emulator reaches the computer it runs on at `10.0.2.2`, so a server there is 
 
 **iPhone:** for testing only. CI builds the app on a macOS runner and uploads it to TestFlight on each push to `dev` and
 on each manual run (Actions → App → Run workflow). Pull requests build it without signing, which shows if it builds. An
-iPhone build does not contain the Android-only modules (`modules/`): downloads, and the check of what the phone decodes.
+iPhone build does not contain the Android-only modules (`modules/`). Thus, it has no downloads, and what it plays is a
+fixed list (`modules/media-caps`). Converted films play as HLS there, which needs a server with the feature `hls-streams`.
 
 ## Signing
 

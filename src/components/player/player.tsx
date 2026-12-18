@@ -4,10 +4,10 @@ import { useEvent } from 'expo';
 import { router } from 'expo-router';
 import { useVideoPlayer, type VideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, BackHandler, PixelRatio, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AppState, BackHandler, PixelRatio, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { $api, fetchClient, type PlaybackInfo, serverHeaders, serverUrl } from '@/api/client';
+import { $api, ApiError, fetchClient, type PlaybackInfo, serverHeaders, serverUrl, unwrap } from '@/api/client';
 import { OptionsPanel, type Section } from '@/components/player/options-panel';
 import { SeekBar } from '@/components/player/seek-bar';
 import { DiscSubtitles, useDiscUnits } from '@/components/player/disc-subtitles';
@@ -28,7 +28,7 @@ import { useFeature } from '@/lib/features';
 import { clock, episodeLabel } from '@/lib/format';
 import { type Plan, plannedMethods, type Quality, qualityChoices } from '@/lib/plan';
 import { store, stored } from '@/lib/preferences';
-import { isConverted, type Method, needsKeyframe, streamPath } from '@/lib/stream';
+import { isConverted, type Method, needsKeyframe, streamPath, streamQuery } from '@/lib/stream';
 import {
   choiceOf,
   type DiscSubtitle,
@@ -49,6 +49,11 @@ const HIDE_CONTROLS_MS = 4_000;
 const LONG_PAUSE_MS = 9 * 60_000;
 /** …and a transcode after 3 (it holds the GPU); restarting is quick. */
 const TRANSCODE_LONG_PAUSE_MS = 2.5 * 60_000;
+
+/** The iPhone gets converted streams as HLS: its player doesn't play an MP4 without an end. */
+const HLS = Platform.OS === 'ios';
+/** Read ahead of an HLS stream (seconds): the server makes about a minute, and keeps what was played for two. */
+const HLS_BUFFER = 50;
 
 /** What the stream is asked for: changing any of it, or seeking in a converted stream, starts a new one. */
 type Attempt = {
@@ -74,6 +79,10 @@ function setAudioTrack(player: VideoPlayer, place: number): boolean {
   if (!track) return false;
   player.audioTrack = track;
   return true;
+}
+
+function endStream(stream: string) {
+  void fetchClient.DELETE('/api/streams/{stream}', { params: { path: { stream } } }).catch(() => undefined);
 }
 
 const newSession = () => `app-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -184,9 +193,16 @@ export function Player({
   });
   /** The size the stream is asked for: the one picked, or Auto's. */
   const sizeOf = (a: Attempt): Quality => (a.quality === 'auto' ? a.level : a.quality);
+  const serverHls = useFeature('hls-streams');
   const planFor = useCallback(
-    (a: Attempt) => (local ? LOCAL_PLAN : plannedMethods(info, caps, { ...a, quality: a.quality === 'auto' ? a.level : a.quality })),
-    [local, info, caps],
+    (a: Attempt): Plan => {
+      if (local) return LOCAL_PLAN;
+      const planned = plannedMethods(info, caps, { ...a, quality: a.quality === 'auto' ? a.level : a.quality });
+      if (!HLS || serverHls || !planned.methods.length) return planned;
+      const methods = planned.methods.filter((m) => !isConverted(m));
+      return methods.length ? { methods } : { methods, reason: 'Update the server to play this on an iPhone.' };
+    },
+    [local, info, caps, serverHls],
   );
   const plan = planFor(attempt);
   const method = plan.methods[attempt.index];
@@ -194,8 +210,6 @@ export function Player({
   const nextEpisode = playing ? null : local ? (online?.nextEpisode ?? null) : info.nextEpisode;
   /** A download's audio track, picked in the player (its tracks are in the file, in the same order as info.audio). */
   const [localAudio, setLocalAudio] = useState(() => Math.max(0, info.audio.findIndex((a) => a.index === defaultAudio)));
-  // Film time = offset + the player's time: converted streams start at 0 where they were asked to start.
-  const offset = method && isConverted(method) ? attempt.start : 0;
   /** The subtitles the app draws: text (as cues) or pictures. */
   const [subtitle, setSubtitle] = useState<string | null>(first.track && drawn(first.track, drawsPictures) ? first.track.key : null);
   const subtitleTrack = info.subtitles.find((t) => t.key === subtitle);
@@ -210,16 +224,23 @@ export function Player({
 
   const player = useVideoPlayer(null, (p) => {
     p.timeUpdateEventInterval = 0.25;
+    if (HLS) p.bufferOptions = { preferredForwardBufferDuration: HLS_BUFFER };
   });
   const { status, error } = useEvent(player, 'statusChange', { status: player.status });
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
-  const time = useEvent(player, 'timeUpdate', {
-    currentTime: 0,
-    currentLiveTimestamp: null,
-    currentOffsetFromLive: null,
-    bufferedPosition: 0,
-  });
-  const position = offset + (time?.currentTime ?? 0);
+  /** The attempt whose stream the player has: until then its time and errors are those of the stream before. */
+  const [loaded, setLoaded] = useState<Attempt | null>(null);
+  // Film time = offset + the player's time: converted streams start at 0, at the keyframe or time they really start at.
+  const playingNow = useRef<{ attempt: Attempt; offset: number } | null>(null);
+  const [time, setTimeOf] = useState<{ attempt: Attempt; film: number } | null>(null);
+  useEffect(() => {
+    const sub = player.addListener('timeUpdate', ({ currentTime }) => {
+      const now = playingNow.current;
+      setTimeOf(now && { attempt: now.attempt, film: now.offset + currentTime });
+    });
+    return () => sub.remove();
+  }, [player]);
+  const position = time?.attempt === attempt ? time.film : attempt.start;
   const positionRef = useRef(position);
   const playingRef = useRef(playing);
   useEffect(() => {
@@ -250,60 +271,6 @@ export function Player({
     positionRef.current = position;
   }, [position]);
 
-  // Load the stream for this attempt.
-  useEffect(() => {
-    if (!method || !auto.ready) return;
-    const box = {
-      width: PixelRatio.getPixelSizeForLayoutSize(Math.max(width, height)),
-      height: PixelRatio.getPixelSizeForLayoutSize(Math.min(width, height)),
-    };
-    const path = streamPath(info.fileId, method, {
-      start: attempt.start,
-      session,
-      audio: method === 'direct' ? undefined : (attempt.audioIndex ?? undefined),
-      box,
-      quality: sizeOf(attempt) === 'auto' ? undefined : sizeOf(attempt),
-      burn: attempt.burn,
-      title: disc?.title,
-      angle: attempt.angle,
-    });
-    let cancelled = false;
-    let waiting: { remove: () => void } | undefined;
-    const begin = () => {
-      if (method === 'direct' && attempt.start > 0) setTime(player, attempt.start);
-      wanted.current = true;
-      player.play();
-    };
-    player
-      .replaceAsync(
-        local?.path
-          ? { uri: `file://${local.path}`, contentType: 'progressive', metadata: { title: info.title } }
-          : { uri: serverUrl(path), headers: serverHeaders(), contentType: 'progressive', metadata: { title: info.title } },
-      )
-      .then(() => {
-        if (cancelled) return;
-        // A download's seek index comes after its header (a fragmented MP4): a seek before the player has read it can
-        // leave it loading nothing, so a download seeks once it's ready.
-        if (!local || attempt.start <= 0 || player.status === 'readyToPlay') return begin();
-        waiting = player.addListener('statusChange', ({ status: next }) => {
-          if (next !== 'readyToPlay') return;
-          waiting?.remove();
-          if (!cancelled) begin();
-        });
-      });
-    return () => {
-      cancelled = true;
-      waiting?.remove();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt, auto.ready]);
-
-  /** The same stream again from where it got to (after a long pause, or when it broke off after playing). */
-  const restart = useCallback(() => setAttempt((a) => ({ ...a, start: positionRef.current })), []);
-  /** New audio, subtitles burned in or a size: planned afresh, from where it got to. */
-  const change = (options: Partial<Pick<Attempt, 'audioIndex' | 'burn' | 'quality' | 'level' | 'angle'>>) =>
-    setAttempt((a) => ({ ...a, ...options, index: 0, start: positionRef.current }));
-
   // A failure or a stall moves on to the next method, from where it got to.
   const next = useCallback(
     (reason: string) => {
@@ -317,19 +284,110 @@ export function Player({
     },
     [planFor],
   );
+
+  // The server keeps an HLS stream until the app says it's done (or nobody asks for more for minutes).
+  const hlsStream = useRef<string | null>(null);
+  useEffect(() => () => void (hlsStream.current && endStream(hlsStream.current)), []);
+
+  // Load the stream for this attempt.
   useEffect(() => {
-    if (status !== 'error') return;
+    if (!method || !auto.ready) return;
+    const box = {
+      width: PixelRatio.getPixelSizeForLayoutSize(Math.max(width, height)),
+      height: PixelRatio.getPixelSizeForLayoutSize(Math.min(width, height)),
+    };
+    let start = attempt.start;
+    const options = () => ({
+      start,
+      session,
+      audio: method === 'direct' ? undefined : (attempt.audioIndex ?? undefined),
+      box,
+      quality: sizeOf(attempt) === 'auto' ? undefined : sizeOf(attempt),
+      burn: attempt.burn,
+      title: disc?.title,
+      angle: attempt.angle,
+    });
+    let cancelled = false;
+    const stop = new AbortController();
+    let waiting: { remove: () => void } | undefined;
+    const begin = () => {
+      if (method === 'direct' && attempt.start > 0) setTime(player, attempt.start);
+      wanted.current = true;
+      player.play();
+    };
+    const load = async () => {
+      const metadata = { title: info.title };
+      if (local?.path) return player.replaceAsync({ uri: `file://${local.path}`, contentType: 'progressive', metadata });
+      if (needsKeyframe(method) && start > 0) {
+        const { data } = await fetchClient.GET('/api/files/{id}/keyframe', {
+          params: { path: { id: info.fileId }, query: { t: start } },
+          signal: stop.signal,
+        });
+        if (cancelled) return;
+        if (data) start = data.time;
+      }
+      if (!HLS || !isConverted(method)) {
+        const uri = serverUrl(streamPath(info.fileId, method, options()));
+        return player.replaceAsync({ uri, headers: serverHeaders(), contentType: 'progressive', metadata });
+      }
+      // The server ends the stream before this one: the player lets go of it first.
+      player.replace(null);
+      const stream = await unwrap(
+        fetchClient.POST('/api/files/{id}/hls', {
+          params: { path: { id: info.fileId }, query: streamQuery(method, options()) },
+          signal: stop.signal,
+        }),
+      );
+      if (cancelled) return endStream(stream.id);
+      hlsStream.current = stream.id;
+      return player.replaceAsync({ uri: serverUrl(stream.url), headers: serverHeaders(), contentType: 'hls', metadata });
+    };
+    load().then(
+      () => {
+        if (cancelled) return;
+        playingNow.current = { attempt, offset: isConverted(method) ? start : 0 };
+        setLoaded(attempt);
+        // A download's seek index comes after its header (a fragmented MP4): a seek before the player has read it can
+        // leave it loading nothing, so a download seeks once it's ready.
+        if (!local || attempt.start <= 0 || player.status === 'readyToPlay') return begin();
+        waiting = player.addListener('statusChange', ({ status: next }) => {
+          if (next !== 'readyToPlay') return;
+          waiting?.remove();
+          if (!cancelled) begin();
+        });
+      },
+      (e: unknown) => {
+        if (!cancelled) next(e instanceof ApiError ? e.message : 'The server doesn’t answer.');
+      },
+    );
+    return () => {
+      cancelled = true;
+      playingNow.current = null;
+      stop.abort();
+      waiting?.remove();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt, auto.ready]);
+
+  /** The same stream again from where it got to (after a long pause, or when it broke off after playing). */
+  const restart = useCallback(() => setAttempt((a) => ({ ...a, start: positionRef.current })), []);
+  /** New audio, subtitles burned in or a size: planned afresh, from where it got to. */
+  const change = (options: Partial<Pick<Attempt, 'audioIndex' | 'burn' | 'quality' | 'level' | 'angle'>>) =>
+    setAttempt((a) => ({ ...a, ...options, index: 0, start: positionRef.current }));
+
+  useEffect(() => {
+    if (status !== 'error' || loaded !== attempt || failed) return;
     // A stream that played and then broke off (the server let it go while the phone slept) starts again as it was.
     if (started.current) restart();
     else next(error?.message ?? 'This can’t be played on this phone.');
-  }, [status, error, next, restart]);
+  }, [status, error, next, restart, loaded, attempt, failed]);
   // Only before a stream first plays: buffering later isn't a reason to give it up.
   useEffect(() => {
-    if (status === 'readyToPlay') started.current = true;
-    if (started.current) return;
+    if (status === 'readyToPlay' && loaded === attempt) started.current = true;
+    if (started.current || failed) return;
     const timer = setTimeout(() => next('The stream didn’t start.'), STALL_MS);
     return () => clearTimeout(timer);
-  }, [status, attempt, next]);
+  }, [status, attempt, next, loaded, failed]);
 
   // Progress: every 10 s while playing, on pause, when the app goes to the background, and on leaving. Once the end
   // has been reported nothing more is sent, so a late report can't bring the resume point back.
@@ -472,7 +530,7 @@ export function Player({
     return () => clearTimeout(timer);
   }, [controls, isPlaying, scrub, panel, upNext, touched]);
 
-  async function seek(target: number) {
+  function seek(target: number) {
     setTouched((n) => n + 1);
     const to = Math.min(Math.max(0, target), Math.max(0, info.duration - 1));
     if (!method) return;
@@ -480,14 +538,7 @@ export function Player({
       setTime(player, to);
       return;
     }
-    let from = to;
-    if (needsKeyframe(method)) {
-      const { data } = await fetchClient.GET('/api/files/{id}/keyframe', {
-        params: { path: { id: info.fileId }, query: { t: to } },
-      });
-      if (data) from = data.time;
-    }
-    setAttempt((a) => ({ ...a, start: from }));
+    setAttempt((a) => ({ ...a, start: to }));
   }
 
   // Double taps on a side of the picture skip 10 s (the file as it is at once; a converted stream where they end).
@@ -499,7 +550,7 @@ export function Player({
     toggle: () => setControls((c) => !c),
     // Controls that are up stay up while tapping; hidden ones stay hidden.
     onStep: () => setTouched((n) => n + 1),
-    seek: (to) => void seek(to),
+    seek,
   });
 
   // A pick is kept for the show (for its next episodes, on any device) and for this phone (for anything else).
