@@ -1,6 +1,7 @@
-# The app: checks (types, lint, unit tests), an iOS build without signing (not installable: it shows the app builds
-# for iPhone), and an installable Android APK, kept as the artifact stroopwafelcast-app-<version>. Pushes to main and dev sign it with the app's key from the repo's secrets (README), so
-# each build installs over the last; PRs get the debug key.
+# The app: checks (types, lint, unit tests), an iPhone build, and an installable Android APK, kept as the artifact
+# stroopwafelcast-app-<version>. Pushes to main and dev sign the APK with the app's key from the repo's secrets (README),
+# so each build installs over the last; PRs get the debug key. Pushes to dev and manual runs sign the iPhone app and
+# upload it to TestFlight; the rest build it without signing, which shows whether it builds.
 #   A version tag (git tag v0.1.0 && git push origin v0.1.0; the tag must match package.json's version) adds
 #   StroopwafelCast-0.1.0.apk, signed with the app's key, to the release v0.1.0, made as a draft when there's none yet
 #   (its notes are yours to write). Tags build in this workflow so the build number (its run number) keeps rising.
@@ -121,13 +122,15 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
-  # Builds for iPhone without signing, so nothing to install yet: it catches what doesn't build for iOS. Not a
-  # required check, and not run on tags (a release is Android only so far).
+  # Not a required check, and not run on tags (a release is Android only so far). The archive isn't kept as an artifact:
+  # the repo is public, and the certificate in it has the developer's legal name.
   ios:
     name: iOS
     if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: macos-26
     timeout-minutes: 60
+    env:
+      TESTFLIGHT: ${{ (github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch') && secrets.IOS_PROFILE != '' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -137,18 +140,98 @@ jobs:
       - run: npm ci
       - run: xcodebuild -version
 
+      - name: Signing
+        if: env.TESTFLIGHT == 'true'
+        env:
+          P12: ${{ secrets.IOS_DISTRIBUTION_P12 }}
+          P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROFILE }}
+        run: |
+          echo "$PROFILE" | base64 -d > "$RUNNER_TEMP/app.mobileprovision"
+          security cms -D -i "$RUNNER_TEMP/app.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          field() { /usr/libexec/PlistBuddy -c "Print :$1" "$RUNNER_TEMP/profile.plist"; }
+
+          # The logs are public and the signing tools print the certificate's name: the developer's legal name.
+          owner="$(field TeamName)"
+          echo "::add-mask::$owner"
+          echo "::add-mask::${owner// /\\ }"
+
+          profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          mkdir -p "$profiles"
+          cp "$RUNNER_TEMP/app.mobileprovision" "$profiles/$(field UUID).mobileprovision"
+          {
+            echo "STROOPWAFELCAST_IOS_PROFILE=$(field Name)"
+            echo "STROOPWAFELCAST_IOS_TEAM=$(field TeamIdentifier:0)"
+          } >> "$GITHUB_ENV"
+
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(uuidgen)"
+          echo "$P12" | base64 -d > "$RUNNER_TEMP/distribution.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/distribution.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$RUNNER_TEMP/distribution.p12"
+
       - name: iOS project
         run: |
+          export STROOPWAFELCAST_VERSION_CODE="$GITHUB_RUN_NUMBER"
           npx expo prebuild -p ios --no-install
           cd ios && pod install
 
-      - name: Build
+      - name: Build without signing
+        if: env.TESTFLIGHT != 'true'
         working-directory: ios
         run: |
           set -o pipefail
           xcodebuild -workspace StroopwafelCast.xcworkspace -scheme StroopwafelCast -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build \
             | xcbeautify --renderer github-actions
+
+      - name: Build
+        if: env.TESTFLIGHT == 'true'
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace StroopwafelCast.xcworkspace -scheme StroopwafelCast -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build -archivePath build/StroopwafelCast.xcarchive archive \
+            | xcbeautify --renderer github-actions
+
+      - name: Upload to TestFlight
+        if: env.TESTFLIGHT == 'true'
+        working-directory: ios
+        env:
+          KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          key="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && echo "$KEY" > "$key")
+          cat > build/export.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$STROOPWAFELCAST_IOS_TEAM</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>org.stroopwafelcast.app</key><string>$STROOPWAFELCAST_IOS_PROFILE</string>
+            </dict>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          plutil -lint build/export.plist
+          xcodebuild -exportArchive -archivePath build/StroopwafelCast.xcarchive -exportOptionsPlist build/export.plist \
+            -exportPath build/export -allowProvisioningUpdates \
+            -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
 
   # Its own job, so only this one can write to the repo.
   release:
