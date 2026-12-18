@@ -5,7 +5,8 @@ import * as SecureStore from 'expo-secure-store';
  * Kept between films: the subtitle and quality picks, the download quality ceiling, mobile data for downloads, Auto's
  * limit on mobile data, and the connection speeds Auto measured (per network).
  */
-type Key = 'subtitles' | 'quality' | 'downloadQuality' | 'downloadMobileData' | 'mobileQuality' | 'speeds';
+const KEYS = ['subtitles', 'quality', 'downloadQuality', 'downloadMobileData', 'mobileQuality', 'speeds'] as const;
+type Key = (typeof KEYS)[number];
 
 export function stored(key: Key, fallback: string): string {
   try {
@@ -17,4 +18,8 @@ export function stored(key: Key, fallback: string): string {
 
 export function store(key: Key, value: string) {
   SecureStore.setItemAsync(`stroopwafelcast.${key}`, value).catch(() => undefined);
+}
+
+export async function forgetPreferences() {
+  for (const key of KEYS) await SecureStore.deleteItemAsync(`stroopwafelcast.${key}`);
 }

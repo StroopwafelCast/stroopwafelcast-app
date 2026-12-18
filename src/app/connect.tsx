@@ -1,6 +1,6 @@
 import * as Network from 'expo-network';
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, ErrorText, Field, Heading, Muted } from '@/components/ui';
@@ -13,6 +13,7 @@ export default function Connect() {
   const [address, setAddress] = useState('');
   const [found, setFound] = useState<Server[]>([]);
   const [scanning, setScanning] = useState(true);
+  const [round, setRound] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scanRef = useRef<AbortController | null>(null);
@@ -27,6 +28,18 @@ export default function Connect() {
       if (!controller.signal.aborted) setScanning(false);
     })();
     return () => controller.abort();
+  }, [round]);
+
+  function scanAgain() {
+    setScanning(true);
+    setRound((n) => n + 1);
+  }
+
+  // Scan again when the app becomes active. On the first start, iOS asks for access to the local network. It refuses
+  // every request before the answer, so that scan finds nothing. The app is inactive while iOS asks.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && scanAgain());
+    return () => sub.remove();
   }, []);
 
   async function choose(server: Server) {
@@ -83,6 +96,7 @@ export default function Connect() {
               </Pressable>
             ))}
             {scanning ? <Muted>Looking…</Muted> : !list.length && <Muted>None found</Muted>}
+            {!scanning && <Button title="Scan again" variant="secondary" onPress={scanAgain} />}
           </View>
           <View style={styles.section}>
             <Field
