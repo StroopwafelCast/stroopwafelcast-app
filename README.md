@@ -78,9 +78,9 @@ npx expo prebuild -p android
 `npm run android` builds a debug app, installs it on the running emulator or phone and starts Metro for live reloading.
 An emulator reaches the computer it runs on at `10.0.2.2`, so a server there is `http://10.0.2.2:<port>`.
 
-**iPhone:** not yet. CI builds it without signing on a macOS runner (the workflow's iOS job, not a required check),
-which shows whether it builds but makes nothing to install. Downloads and the check of what the phone decodes are
-Android-only modules (`modules/`), which an iPhone build leaves out.
+**iPhone:** for testing only. CI builds the app on a macOS runner and uploads it to TestFlight on each push to `dev` and
+on each manual run (Actions → App → Run workflow). Pull requests build it without signing, which shows if it builds. An
+iPhone build does not contain the Android-only modules (`modules/`): downloads, and the check of what the phone decodes.
 
 ## Signing
 
@@ -89,6 +89,16 @@ Release builds are signed with the app's key when `STROOPWAFELCAST_KEYSTORE` nam
 `stroopwafelcast`); otherwise with the debug key. CI takes the keystore from the secrets `ANDROID_KEYSTORE` (base64),
 `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_PASSWORD`, on pushes only. An APK signed with another key doesn't install
 over this one: Android asks to remove the app first, which loses its sign-in.
+
+The iPhone app needs these secrets, and CI builds it without signing when they are not there:
+
+- `IOS_DISTRIBUTION_P12` (base64) and `IOS_DISTRIBUTION_PASSWORD`: the Apple Distribution certificate with its private
+  key. On Linux, make the file with `openssl pkcs12 -export -legacy`, because macOS cannot read the newer format.
+- `IOS_PROFILE` (base64): the App Store Connect provisioning profile for `org.stroopwafelcast.app`.
+- `APP_STORE_CONNECT_KEY` (the `.p8` file), `APP_STORE_CONNECT_KEY_ID` and `APP_STORE_CONNECT_ISSUER_ID`: an API key with
+  the App Manager role, which uploads the build.
+
+The certificate and the profile are valid for one year. Make new ones before they expire, and replace the secrets.
 
 ## Releasing
 

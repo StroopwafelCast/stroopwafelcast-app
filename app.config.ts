@@ -2,7 +2,8 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 import { version } from './package.json';
 
-// The build number: CI's run number (android.yml), so each APK installs over the last; 1 for local builds.
+// The build number: CI's run number (android.yml), so each APK installs over the last and TestFlight takes each build;
+// 1 for local builds.
 const versionCode = Number(process.env.STROOPWAFELCAST_VERSION_CODE ?? 1);
 
 const background = '#0a0a0a';
@@ -29,6 +30,19 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   ios: {
     bundleIdentifier: 'org.stroopwafelcast.app',
+    buildNumber: String(versionCode),
+    // Only HTTPS and the system's own encryption: TestFlight then doesn't ask about it for every build.
+    config: { usesNonExemptEncryption: false },
+    infoPlist: {
+      NSLocalNetworkUsageDescription: 'Allow $(PRODUCT_NAME) to find and play from your server at home',
+      // Everything the screens may ask for: iOS turns the player to landscape only when it's listed here. The other
+      // screens keep themselves upright (src/app/_layout.tsx).
+      UISupportedInterfaceOrientations: [
+        'UIInterfaceOrientationPortrait',
+        'UIInterfaceOrientationLandscapeLeft',
+        'UIInterfaceOrientationLandscapeRight',
+      ],
+    },
   },
   plugins: [
     'expo-router',
@@ -47,6 +61,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // Servers at home speak plain HTTP.
     ['expo-build-properties', { android: { usesCleartextTraffic: true } }],
     './plugins/with-release-signing',
+    './plugins/with-ios-signing',
   ],
   experiments: {
     typedRoutes: true,
