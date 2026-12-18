@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# A StroopwafelCast server for trying the app: the server repo's API (built from ../marquee, or $SERVER) on a scratch
+# A StroopwafelCast server for trying the app: the server repo's API (built from ../stroopwafelcast, or $SERVER) on a scratch
 # data folder with generated media under invented names, on http://localhost:5197 (the emulator: http://10.0.2.2:5197).
 # TMDB, the TV stick, the RTL-SDR and discovery are off. Sign in with tester / tester-password.
 # Usage: scripts/test-server.sh [work folder, default /tmp/stroopwafelcast-app-test]. Stop it with Ctrl+C.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SERVER="$(cd "${SERVER:-$ROOT/../marquee}" && pwd)"
+SERVER="$(cd "${SERVER:-$ROOT/../stroopwafelcast}" && pwd)"
 WORK="${1:-/tmp/stroopwafelcast-app-test}"
 PORT=5197
 FF="$SERVER/.tools/ffmpeg/ffmpeg"
