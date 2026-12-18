@@ -1,9 +1,10 @@
 # StroopwafelCast for phones
 
-The phone app for the StroopwafelCast server (`StroopwafelCast/stroopwafelcast`, cloned next to this repo at `../marquee`). What it is and how it's built: `README.md`. The server's side (tokens, the user agent, what the app plays): the server's `docs/phone-app.md`, which also records the user's choices for the app.
+The phone app for the StroopwafelCast server (`StroopwafelCast/stroopwafelcast`, cloned next to this repo at `../stroopwafelcast`). What it is and how it's built: `README.md`. The server's side (tokens, the user agent, what the app plays): the server's `docs/phone-app.md`, which also records the user's choices for the app.
 
 ## Rules
 
+- **Writing style:** write replies, docs, commit messages and pull requests in the style of Simplified Technical English (ASD-STE100). Use short sentences (20 words at most for an instruction, 25 for a description), one idea in each sentence, active voice and simple tenses. Write instructions as commands. Use one name for each thing. Do not use idioms, contractions or semicolons. Technical names (code, commands, product terms) stay as they are. Keep the reasons: say why when it matters. Do not rewrite existing text only for style. This is STE style, not checked compliance, so do not call it STE-compliant.
 - **Shell:** Node, the JDK and the Android SDK aren't on PATH in non-interactive shells: `export PATH=$HOME/.nvm/versions/node/v26.13.0/bin:$PATH JAVA_HOME=$HOME/Android/jdk-17 ANDROID_HOME=$HOME/Android/Sdk` and add `$JAVA_HOME/bin`, `$ANDROID_HOME/platform-tools` and `$ANDROID_HOME/emulator` to PATH.
 - **Expo changes every SDK:** before using an Expo or React Native API, read the docs for this SDK (`https://docs.expo.dev/versions/v58.0.0/`, index at `https://docs.expo.dev/llms.txt`) rather than memory. Add packages with `npx expo install`. `android/` and `ios/` are generated (`npx expo prebuild`): change `app.config.ts` or a config plugin in `plugins/`, never the generated files. No EAS: everything builds here and on GitHub Actions.
 - **Branches** (as in the server's repo): `dev` is the default branch; each change gets a branch off `dev` (`feature/…`, `fix/…`) and a pull request into `dev`, merged as a merge commit. Push only when the user asks; after a push, follow CI with `gh run watch` and fix what fails.
