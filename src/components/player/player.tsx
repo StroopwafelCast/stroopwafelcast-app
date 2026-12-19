@@ -23,7 +23,7 @@ import { Button, ErrorText, Loading } from '@/components/ui';
 import type { Download } from '@/lib/download-state';
 import { savedSegments } from '@/lib/downloads';
 import { reportProgress } from '@/lib/watch-sync';
-import { containRect } from '@/lib/disc/picture-rect';
+import { frameRect } from '@/lib/disc/picture-rect';
 import { useFeature } from '@/lib/features';
 import { clock, episodeLabel } from '@/lib/format';
 import { type Plan, plannedMethods, type Quality, qualityChoices } from '@/lib/plan';
@@ -521,13 +521,18 @@ export function Player({
     local,
     trackKey: subtitleTracks.find((t) => t.discStream === discSub?.stream)?.key ?? null,
   });
-  // Where the picture is on the screen (shown whole), for what's drawn over it.
+  // Black bars inside the video go off the screen where it has room for a larger picture (not with subtitles the server
+  // draws into them).
+  const area = attempt.burn ? null : (preview?.picture ?? null);
+  // Where the video's frame is on the screen, for what's drawn over it.
   // (A file on the phone has no current track, its one track is among those available once it's ready.)
   const { videoTrack: changed } = useEvent(player, 'videoTrackChange', { videoTrack: player.videoTrack });
   const videoTrack = changed ?? (status === 'readyToPlay' ? (player.videoTrack ?? player.availableVideoTracks[0]) : null);
-  const picture = videoTrack?.size.height
-    ? containRect(width, height, videoTrack.size.width / videoTrack.size.height)
-    : { x: 0, y: 0, width: 0, height: 0 };
+  // Between two streams there's no track: the last one's shape stays, so the picture keeps its size.
+  const [aspect, setAspect] = useState(0);
+  const trackAspect = videoTrack?.size.height ? videoTrack.size.width / videoTrack.size.height : aspect;
+  if (trackAspect !== aspect) setAspect(trackAspect);
+  const picture = frameRect(width, height, aspect, area);
 
   // The controls hide after a few seconds without a touch while playing.
   useEffect(() => {
@@ -679,7 +684,16 @@ export function Player({
       {/* The video view never gets touches: as a native view it would take a finger's tap (one that moves a little) for
           itself, and the controls wouldn't come back. */}
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
-        <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls={false} contentFit="contain" />
+        <VideoView
+          player={player}
+          style={
+            area && picture.width > 0
+              ? { position: 'absolute', left: picture.x, top: picture.y, width: picture.width, height: picture.height }
+              : StyleSheet.absoluteFill
+          }
+          nativeControls={false}
+          contentFit="contain"
+        />
       </View>
       {status !== 'readyToPlay' && (
         <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
@@ -766,6 +780,7 @@ export function Player({
           forcedOnly={discSub.forcedOnly}
           picture={picture}
           storage={{ width: info.video.width ?? 720, height: info.video.height ?? 576 }}
+          box={{ width, height }}
         />
       )}
       {subtitleTrack && !subtitleTrack.text && (

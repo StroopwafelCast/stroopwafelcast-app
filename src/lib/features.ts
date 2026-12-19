@@ -13,7 +13,8 @@ export type Feature =
   | 'disc-problems'
   | 'watch-sync'
   | 'picture-subtitles'
-  | 'hls-streams';
+  | 'hls-streams'
+  | 'picture-area';
 
 /** Whether the server lists the feature; false while its features haven't been read. */
 export function hasFeature(server: Server | null, feature: Feature): boolean {

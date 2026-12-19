@@ -6,7 +6,7 @@ import { fetchClient } from '@/api/client';
 import type { Download } from '@/lib/download-state';
 import { savedDiscUnits } from '@/lib/downloads';
 import { decodePixels, paint } from '@/lib/disc/overlay';
-import { fromStorage, type Rect } from '@/lib/disc/picture-rect';
+import { fromStorage, keptInside, type Rect } from '@/lib/disc/picture-rect';
 import { type DiscUnit, mergeUnits, unitAt } from '@/lib/disc/subtitles';
 import { palettedPng, pngUri } from '@/lib/png';
 
@@ -106,11 +106,13 @@ export function DiscSubtitles({
   forcedOnly,
   picture,
   storage,
+  box,
 }: DiscUnits & {
   time: number;
   forcedOnly: boolean;
   picture: Rect;
   storage: { width: number; height: number };
+  box: { width: number; height: number };
 }) {
   const unit = unitAt(units, time, forcedOnly);
   const uri = useMemo(() => {
@@ -127,7 +129,7 @@ export function DiscSubtitles({
         style={{
           position: 'absolute',
           left: at.x,
-          top: at.y,
+          top: keptInside(at.y, at.height, box.height),
           width: at.width,
           height: at.height,
         }}

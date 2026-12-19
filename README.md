@@ -41,6 +41,7 @@ What works now, and what's planned, roughly in order.
 - [x] Progress and the server's Activity page
 - [x] Double-tapping the left or right of the picture to go back or forward 10 seconds
 - [x] Seek previews (thumbnails while dragging)
+- [x] Black bars inside a video go off a wide screen
 - [x] Signing another device in (a TV, a computer): its QR scanned in the app (Account → Sign in another device), or its code typed
 - [x] Quality that follows the connection, from a speed test, and a limit on mobile data (720p unless changed in
   Account); a size picked in the player plays as picked
