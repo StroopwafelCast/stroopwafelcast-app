@@ -1,9 +1,9 @@
 /**
  * How a file is played: the file as it is (direct), its video copied with the audio copied or converted to AAC (remux,
- * audio), or converted (transcode). Converted streams come from the server's /remux as one fragmented MP4 that starts at
- * 0 at the asked-for start, with no length and no seeking: a seek is a new stream (docs/phone-app.md in the server).
- * The iPhone plays no such MP4: it gets the same streams as HLS (/hls). There a seek near the playhead stays in the
- * stream (`inStream`), and any other seek is a new stream.
+ * audio), or converted (transcode). Converted streams come as HLS (/hls) and start at 0 at the asked-for start. A seek
+ * near the playhead stays in the stream (`inStream`), and any other seek is a new stream (docs/phone-app.md in the server).
+ * Older servers give the same streams only as one fragmented MP4 (/remux), with no length and no seeking: there each seek
+ * is a new stream, and the iPhone does not play it.
  */
 export type Method = 'direct' | 'remux' | 'audio' | 'transcode';
 

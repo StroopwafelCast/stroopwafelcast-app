@@ -50,8 +50,8 @@ const LONG_PAUSE_MS = 9 * 60_000;
 /** …and a transcode after 3 (it holds the GPU); restarting is quick. */
 const TRANSCODE_LONG_PAUSE_MS = 2.5 * 60_000;
 
-/** The iPhone gets converted streams as HLS: its player doesn't play an MP4 without an end. */
-const HLS = Platform.OS === 'ios';
+/** The iPhone plays converted streams only as HLS: its player doesn't play an MP4 without an end. */
+const ONLY_HLS = Platform.OS === 'ios';
 /** Read ahead of an HLS stream (seconds): the server makes about a minute, and keeps what was played for two. */
 const HLS_BUFFER = 50;
 
@@ -193,16 +193,17 @@ export function Player({
   });
   /** The size the stream is asked for: the one picked, or Auto's. */
   const sizeOf = (a: Attempt): Quality => (a.quality === 'auto' ? a.level : a.quality);
-  const serverHls = useFeature('hls-streams');
+  /** Converted streams come as HLS, or from an older server as one MP4 (which the iPhone can't play). */
+  const hls = useFeature('hls-streams');
   const planFor = useCallback(
     (a: Attempt): Plan => {
       if (local) return LOCAL_PLAN;
       const planned = plannedMethods(info, caps, { ...a, quality: a.quality === 'auto' ? a.level : a.quality });
-      if (!HLS || serverHls || !planned.methods.length) return planned;
+      if (!ONLY_HLS || hls || !planned.methods.length) return planned;
       const methods = planned.methods.filter((m) => !isConverted(m));
       return methods.length ? { methods } : { methods, reason: 'Update the server to play this on an iPhone.' };
     },
-    [local, info, caps, serverHls],
+    [local, info, caps, hls],
   );
   const plan = planFor(attempt);
   const method = plan.methods[attempt.index];
@@ -224,7 +225,7 @@ export function Player({
 
   const player = useVideoPlayer(null, (p) => {
     p.timeUpdateEventInterval = 0.25;
-    if (HLS) p.bufferOptions = { preferredForwardBufferDuration: HLS_BUFFER };
+    if (ONLY_HLS) p.bufferOptions = { preferredForwardBufferDuration: HLS_BUFFER };
   });
   const { status, error } = useEvent(player, 'statusChange', { status: player.status });
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
@@ -232,7 +233,7 @@ export function Player({
   const [loaded, setLoaded] = useState<Attempt | null>(null);
   // Film time = offset + the player's time: converted streams start at 0, at the keyframe or time they really start at.
   // `reached`: how far (player's time) it has loaded: an HLS stream can jump in that (`inStream`).
-  const playingNow = useRef<{ attempt: Attempt; offset: number; reached: number } | null>(null);
+  const playingNow = useRef<{ attempt: Attempt; offset: number; reached: number; hls: boolean } | null>(null);
   const [time, setTimeOf] = useState<{ attempt: Attempt; film: number } | null>(null);
   useEffect(() => {
     const sub = player.addListener('timeUpdate', ({ currentTime, bufferedPosition }) => {
@@ -328,7 +329,7 @@ export function Player({
         if (cancelled) return;
         if (data) start = data.time;
       }
-      if (!HLS || !isConverted(method)) {
+      if (!hls || !isConverted(method)) {
         const uri = serverUrl(streamPath(info.fileId, method, options()));
         return player.replaceAsync({ uri, headers: serverHeaders(), contentType: 'progressive', metadata });
       }
@@ -347,7 +348,7 @@ export function Player({
     load().then(
       () => {
         if (cancelled) return;
-        playingNow.current = { attempt, offset: isConverted(method) ? start : 0, reached: 0 };
+        playingNow.current = { attempt, offset: isConverted(method) ? start : 0, reached: 0, hls: hls && isConverted(method) };
         setLoaded(attempt);
         // A download's seek index comes after its header (a fragmented MP4): a seek before the player has read it can
         // leave it loading nothing, so a download seeks once it's ready.
@@ -540,7 +541,7 @@ export function Player({
     if (!method) return false;
     if (!isConverted(method)) return true;
     const now = playingNow.current;
-    return HLS && now?.attempt === attempt && !streamGone() && inStream(to, now);
+    return !!now?.hls && now.attempt === attempt && !streamGone() && inStream(to, now);
   }
 
   function seek(target: number) {
