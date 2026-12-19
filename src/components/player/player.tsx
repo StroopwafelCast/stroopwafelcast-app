@@ -28,7 +28,7 @@ import { useFeature } from '@/lib/features';
 import { clock, episodeLabel } from '@/lib/format';
 import { type Plan, plannedMethods, type Quality, qualityChoices } from '@/lib/plan';
 import { store, stored } from '@/lib/preferences';
-import { isConverted, type Method, needsKeyframe, streamPath, streamQuery } from '@/lib/stream';
+import { inStream, isConverted, type Method, needsKeyframe, streamPath, streamQuery } from '@/lib/stream';
 import {
   choiceOf,
   type DiscSubtitle,
@@ -55,7 +55,7 @@ const HLS = Platform.OS === 'ios';
 /** Read ahead of an HLS stream (seconds): the server makes about a minute, and keeps what was played for two. */
 const HLS_BUFFER = 50;
 
-/** What the stream is asked for: changing any of it, or seeking in a converted stream, starts a new one. */
+/** What the stream is asked for: changing any of it starts a new one, and so does a seek that the player can't make. */
 type Attempt = {
   index: number;
   start: number;
@@ -231,11 +231,13 @@ export function Player({
   /** The attempt whose stream the player has: until then its time and errors are those of the stream before. */
   const [loaded, setLoaded] = useState<Attempt | null>(null);
   // Film time = offset + the player's time: converted streams start at 0, at the keyframe or time they really start at.
-  const playingNow = useRef<{ attempt: Attempt; offset: number } | null>(null);
+  // `reached`: how far (player's time) it has loaded: an HLS stream can jump in that (`inStream`).
+  const playingNow = useRef<{ attempt: Attempt; offset: number; reached: number } | null>(null);
   const [time, setTimeOf] = useState<{ attempt: Attempt; film: number } | null>(null);
   useEffect(() => {
-    const sub = player.addListener('timeUpdate', ({ currentTime }) => {
+    const sub = player.addListener('timeUpdate', ({ currentTime, bufferedPosition }) => {
       const now = playingNow.current;
+      if (now && bufferedPosition > now.reached) now.reached = bufferedPosition;
       setTimeOf(now && { attempt: now.attempt, film: now.offset + currentTime });
     });
     return () => sub.remove();
@@ -345,7 +347,7 @@ export function Player({
     load().then(
       () => {
         if (cancelled) return;
-        playingNow.current = { attempt, offset: isConverted(method) ? start : 0 };
+        playingNow.current = { attempt, offset: isConverted(method) ? start : 0, reached: 0 };
         setLoaded(attempt);
         // A download's seek index comes after its header (a fragmented MP4): a seek before the player has read it can
         // leave it loading nothing, so a download seeks once it's ready.
@@ -463,10 +465,13 @@ export function Player({
   useEffect(() => {
     pausedAt.current = isPlaying ? null : Date.now();
   }, [isPlaying]);
-  function resume() {
+  function streamGone() {
     const idle = pausedAt.current == null ? 0 : Date.now() - pausedAt.current;
+    return !!method && isConverted(method) && idle > (method === 'transcode' ? TRANSCODE_LONG_PAUSE_MS : LONG_PAUSE_MS);
+  }
+  function resume() {
     wanted.current = true;
-    if (method && isConverted(method) && idle > (method === 'transcode' ? TRANSCODE_LONG_PAUSE_MS : LONG_PAUSE_MS)) restart();
+    if (streamGone()) restart();
     else player.play();
   }
 
@@ -530,23 +535,32 @@ export function Player({
     return () => clearTimeout(timer);
   }, [controls, isPlaying, scrub, panel, upNext, touched]);
 
+  /** Whether a seek moves the player's playhead: in the file as it is, or near the playhead of an HLS stream. */
+  function canJump(to: number) {
+    if (!method) return false;
+    if (!isConverted(method)) return true;
+    const now = playingNow.current;
+    return HLS && now?.attempt === attempt && !streamGone() && inStream(to, now);
+  }
+
   function seek(target: number) {
     setTouched((n) => n + 1);
     const to = Math.min(Math.max(0, target), Math.max(0, info.duration - 1));
     if (!method) return;
-    if (!isConverted(method)) {
-      setTime(player, to);
+    if (canJump(to)) {
+      setTime(player, to - (playingNow.current?.offset ?? 0));
+      auto.jumped();
       return;
     }
     setAttempt((a) => ({ ...a, start: to }));
   }
 
-  // Double taps on a side of the picture skip 10 s (the file as it is at once; a converted stream where they end).
+  // Double taps on a side of the picture skip 10 s (at once where the player can jump; a new stream where they end).
   const taps = useTapSeek({
     width,
     duration: info.duration,
     position: () => positionRef.current,
-    immediate: !!method && !isConverted(method),
+    immediate: canJump,
     toggle: () => setControls((c) => !c),
     // Controls that are up stay up while tapping; hidden ones stay hidden.
     onStep: () => setTouched((n) => n + 1),

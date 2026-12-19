@@ -8,8 +8,8 @@ import { DOUBLE_TAP_MS, type Side, sideOf, STREAK_MS, stepFrom, tapAction } from
  * goes 10 s back or forward and starts a streak in which every tap on a side goes 10 s more, until 700 ms after the
  * last; so a single tap on a side waits 300 ms for a second one before it shows or hides the controls, and a double
  * tap leaves them as they are. `streak` is the side last tapped and how far the streak has gone, for a label on that
- * side. `immediate`: each step seeks at once (the file as it is); otherwise only
- * where the streak ends is sought (a converted stream starts again for every seek).
+ * side. `immediate`: whether a step to this time seeks at once (the file as it is, or a jump in an HLS stream);
+ * otherwise only where the streak ends is sought (a new stream for each step would be slow).
  */
 export function useTapSeek({
   width,
@@ -23,13 +23,13 @@ export function useTapSeek({
   width: number;
   duration: number;
   position: () => number;
-  immediate: boolean;
+  immediate: (seconds: number) => boolean;
   toggle: () => void;
   onStep: () => void;
   seek: (seconds: number) => void;
 }) {
   const [streak, setStreak] = useState<{ side: -1 | 1; seconds: number } | null>(null);
-  const latest = useRef({ target: null as number | null, from: 0, immediate, toggle, onStep, seek });
+  const latest = useRef({ target: null as number | null, from: 0, sought: false, immediate, toggle, onStep, seek });
   useEffect(() => {
     Object.assign(latest.current, { immediate, toggle, onStep, seek });
   });
@@ -57,13 +57,14 @@ export function useTapSeek({
     l.target = t;
     setStreak({ side, seconds: Math.round(Math.abs(t - l.from)) });
     l.onStep();
-    if (l.immediate) l.seek(t);
+    l.sought = l.immediate(t);
+    if (l.sought) l.seek(t);
     clearTimeout(ends.current);
     ends.current = setTimeout(() => {
       const end = l.target;
       l.target = null;
       setStreak(null);
-      if (!l.immediate && end != null) l.seek(end);
+      if (!l.sought && end != null) l.seek(end);
     }, STREAK_MS);
   };
 

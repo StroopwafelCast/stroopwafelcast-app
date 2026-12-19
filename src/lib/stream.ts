@@ -2,7 +2,8 @@
  * How a file is played: the file as it is (direct), its video copied with the audio copied or converted to AAC (remux,
  * audio), or converted (transcode). Converted streams come from the server's /remux as one fragmented MP4 that starts at
  * 0 at the asked-for start, with no length and no seeking: a seek is a new stream (docs/phone-app.md in the server).
- * The iPhone plays no such MP4: it gets the same streams as HLS (/hls), with the same rules.
+ * The iPhone plays no such MP4: it gets the same streams as HLS (/hls). There a seek near the playhead stays in the
+ * stream (`inStream`), and any other seek is a new stream.
  */
 export type Method = 'direct' | 'remux' | 'audio' | 'transcode';
 
@@ -55,4 +56,17 @@ export function streamPath(fileId: string, method: Method, options: StreamOption
 /** Where a converted copy starts for a seek: copies start on a keyframe the server finds, transcodes exactly. */
 export function needsKeyframe(method: Method): boolean {
   return method === 'remux' || method === 'audio';
+}
+
+/** Film (seconds) that the server certainly still has before what an HLS stream loaded: it keeps 120, and deletes whole segments. */
+const KEPT = 100;
+
+/**
+ * Whether an HLS stream can jump to `target` (film time) by itself. `offset`: the film time of the stream's start.
+ * `reached`: the stream time up to which the player has loaded it. The server has those segments for the player, also
+ * when the player itself let go of them.
+ */
+export function inStream(target: number, { offset, reached }: { offset: number; reached: number }): boolean {
+  const at = target - offset;
+  return at >= Math.max(0, reached - KEPT) && at <= reached - 1;
 }
