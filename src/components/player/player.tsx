@@ -615,6 +615,8 @@ export function Player({
   const title = info.seriesTitle
     ? `${info.seriesTitle} · ${[episodeLabel(info), info.title].filter(Boolean).join(' ')}`
     : info.title;
+  // Over the iPhone's home bar: a drag that starts near it goes to the home screen.
+  const overControls = insets.bottom + 72;
   const sides = { paddingLeft: insets.left + space.lg, paddingRight: insets.right + space.lg };
   const subtitleShown = disc
     ? discSub && !discSub.forcedOnly
@@ -758,7 +760,7 @@ export function Player({
               <Ionicons name="play-forward" size={30} color={colors.text} />
             </Pressable>
           </View>
-          <View style={[styles.bottom, sides]}>
+          <View style={[styles.bottom, sides, { paddingBottom: insets.bottom + space.lg }]}>
             <Text style={styles.time}>{clock(shown)}</Text>
             <SeekBar
               duration={info.duration}
@@ -776,7 +778,7 @@ export function Player({
           </View>
         </View>
       )}
-      <SubtitleOverlay cues={cues.cues} time={position} lifted={controls} />
+      <SubtitleOverlay cues={cues.cues} time={position} bottom={controls ? overControls : 20} />
       {disc && discSub && info.video && (
         <DiscSubtitles
           {...discUnits}
@@ -798,11 +800,11 @@ export function Player({
         />
       )}
       {(cues.error ?? pictures.error) && (
-        <Text style={[styles.notice, { bottom: controls ? 72 : 20 }]}>{cues.error ?? pictures.error}</Text>
+        <Text style={[styles.notice, { bottom: controls ? overControls : 20 }]}>{cues.error ?? pictures.error}</Text>
       )}
       {inIntro && !upNext && intro && (
         <Pressable
-          style={[styles.skip, { bottom: controls ? 72 : 20, right: insets.right + space.xl }]}
+          style={[styles.skip, { bottom: controls ? overControls : 20, right: insets.right + space.xl }]}
           onPress={() => seek(intro.end)}>
           <Text style={styles.skipText}>Skip intro</Text>
           <Ionicons name="play-skip-forward" size={16} color={colors.text} />
@@ -813,6 +815,7 @@ export function Player({
           next={nextEpisode}
           // Paused during the credits, the countdown waits too; once the episode has ended it runs.
           paused={upNext === 'credits' && !isPlaying}
+          bottom={overControls}
           onPlay={playNext}
           onCancel={() => (upNext === 'ended' ? router.back() : setUpNext(false))}
         />
@@ -841,7 +844,7 @@ const styles = StyleSheet.create({
   discMenu: { flexDirection: 'row', alignItems: 'center', gap: space.xs, height: 40 },
   discMenuText: { color: colors.text, fontSize: text.body, fontWeight: '500' },
   middle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 56 },
-  bottom: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingBottom: space.lg },
+  bottom: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   time: { color: colors.text, fontSize: text.small, fontVariant: ['tabular-nums'], minWidth: 44, textAlign: 'center' },
   notice: { position: 'absolute', alignSelf: 'center', color: colors.danger, fontSize: text.small },
   skip: {

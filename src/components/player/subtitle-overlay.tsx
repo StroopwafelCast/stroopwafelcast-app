@@ -2,14 +2,14 @@ import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { activeCues, type Cue, cueParts } from '@/lib/subtitles';
 
-/** The cues at `time` (film time), at the bottom of the picture; higher while the controls show. */
-export function SubtitleOverlay({ cues, time, lifted }: { cues: Cue[]; time: number; lifted: boolean }) {
+/** The cues at `time` (film time), `bottom` from the edge of the screen (higher while the controls show). */
+export function SubtitleOverlay({ cues, time, bottom }: { cues: Cue[]; time: number; bottom: number }) {
   const { height } = useWindowDimensions();
   const showing = activeCues(cues, time);
   if (!showing.length) return null;
   const size = Math.round(Math.min(30, Math.max(16, height * 0.055)));
   return (
-    <View pointerEvents="none" style={[styles.box, { bottom: lifted ? 72 : 20 }]}>
+    <View pointerEvents="none" style={[styles.box, { bottom }]}>
       {showing.map((cue) => (
         <Text key={`${cue.start}-${cue.text}`} style={[styles.cue, { fontSize: size, lineHeight: size * 1.25 }]}>
           {cueParts(cue.text).map((part, i) => (
