@@ -48,6 +48,7 @@ export function SeekBar({
     <View
       ref={bar}
       style={styles.seek}
+      hitSlop={{ top: 16, left: 8, right: 8 }} // not below: there is the iPhone's home bar
       onLayout={(e) => {
         setWidth(e.nativeEvent.layout.width);
         bar.current?.measureInWindow((left: number, _top: number, w: number) => (box.current = { left, width: w || 1 }));

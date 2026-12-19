@@ -12,11 +12,14 @@ const COUNTDOWN = 10;
 export function UpNext({
   next,
   paused,
+  bottom,
   onPlay,
   onCancel,
 }: {
   next: NonNullable<PlaybackInfo['nextEpisode']>;
   paused: boolean;
+  /** How far from the bottom of the screen: over the controls. */
+  bottom: number;
   onPlay: () => void;
   onCancel: () => void;
 }) {
@@ -37,7 +40,7 @@ export function UpNext({
   }, [left, paused]);
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { bottom }]}>
       <Text style={styles.small}>Next episode in {left} s</Text>
       <Text style={styles.title} numberOfLines={1}>
         <Text style={styles.label}>{episodeLabel(next)}</Text> {next.title}
@@ -54,7 +57,6 @@ const styles = StyleSheet.create({
   card: {
     position: 'absolute',
     right: space.xl,
-    bottom: 72,
     width: 300,
     gap: space.sm,
     padding: space.md,
