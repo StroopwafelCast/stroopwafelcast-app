@@ -52,6 +52,8 @@ const TRANSCODE_LONG_PAUSE_MS = 2.5 * 60_000;
 
 /** The iPhone plays converted streams only as HLS: its player doesn't play an MP4 without an end. */
 const ONLY_HLS = Platform.OS === 'ios';
+/** Android's home bar (its pill): hidden in the player, so it has no inset there, but its gesture still works. */
+const HOME_BAR = Platform.OS === 'android' ? 24 : 0;
 /** Read ahead of an HLS stream (seconds): the server makes about a minute, and keeps what was played for two. */
 const HLS_BUFFER = 50;
 
@@ -615,8 +617,9 @@ export function Player({
   const title = info.seriesTitle
     ? `${info.seriesTitle} · ${[episodeLabel(info), info.title].filter(Boolean).join(' ')}`
     : info.title;
-  // Over the iPhone's home bar: a drag that starts near it goes to the home screen.
-  const overControls = insets.bottom + 72;
+  // Over the home bar: a drag that starts near it goes to the home screen.
+  const edge = Math.max(insets.bottom, HOME_BAR);
+  const overControls = edge + 72;
   const sides = { paddingLeft: insets.left + space.lg, paddingRight: insets.right + space.lg };
   const subtitleShown = disc
     ? discSub && !discSub.forcedOnly
@@ -760,7 +763,7 @@ export function Player({
               <Ionicons name="play-forward" size={30} color={colors.text} />
             </Pressable>
           </View>
-          <View style={[styles.bottom, sides, { paddingBottom: insets.bottom + space.lg }]}>
+          <View style={[styles.bottom, sides, { paddingBottom: edge + space.lg }]}>
             <Text style={styles.time}>{clock(shown)}</Text>
             <SeekBar
               duration={info.duration}
