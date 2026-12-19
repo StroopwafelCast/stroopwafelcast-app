@@ -93,6 +93,7 @@ function Picture({ thumb, source }: { thumb: Thumbnail; source: { uri: string; h
   return (
     <View style={{ width: THUMB_WIDTH, height: thumb.height * scale, overflow: 'hidden' }} testID="seek-preview">
       <Image
+        key={thumb.path} // another sheet may have another size, and an image shows its old one until the new one is there
         source={source}
         cachePolicy="memory-disk"
         transition={0}
