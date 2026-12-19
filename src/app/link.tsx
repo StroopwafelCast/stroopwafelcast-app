@@ -3,15 +3,15 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Linking, PixelRatio, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Linking, PixelRatio, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { $api, ApiError, fetchClient, unwrap } from '@/api/client';
+import { $api, ApiError, fetchClient, type Schemas, unwrap } from '@/api/client';
 import { BackButton } from '@/components/top-bar';
 import { Button, ErrorText, Field, Loading } from '@/components/ui';
-import { hasFeature } from '@/lib/features';
+import { hasFeature, useFeature } from '@/lib/features';
 import { useSession } from '@/lib/session';
-import { codeFromScan, formatCode, normalizeCode } from '@/lib/sign-in-code';
+import { CODE_LENGTH, codeFromScan, deviceIcon, formatCode, normalizeCode, typeCode } from '@/lib/sign-in-code';
 import { colors, radius, space, text } from '@/theme';
 
 const message = (e: unknown) =>
@@ -44,10 +44,8 @@ export default function Link() {
             <Loading />
           ) : !hasFeature(server, 'sign-in-codes') ? (
             <ErrorText>This server can&apos;t sign in other devices.</ErrorText>
-          ) : code ? (
-            <CodeDetails key={code} code={code} onOther={() => router.setParams({ code: undefined })} />
           ) : (
-            <ChooseCode onCode={(chosen) => router.setParams({ code: chosen })} />
+            <SignIn key={code} initialCode={code} />
           )}
         </ScrollView>
       </KeyboardAvoidingView>
@@ -55,35 +53,78 @@ export default function Link() {
   );
 }
 
-function ChooseCode({ onCode }: { onCode: (code: string) => void }) {
-  const [typed, setTyped] = useState('');
-  const [error, setError] = useState<string | null>(null);
+/** The code, scanned or typed, then its device. The last character looks it up; a wrong code stays, to correct. */
+function SignIn({ initialCode }: { initialCode: string | null }) {
+  const [typed, setTyped] = useState(formatCode(initialCode ?? ''));
+  const [tooShort, setTooShort] = useState(false);
+  // A whole code from a QR or a link shows the field only when it turns out wrong.
+  const [scanned, setScanned] = useState(!!initialCode);
+  // The camera makes room for the keyboard, which would cover the error and Next.
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const subs = [
+      Keyboard.addListener('keyboardDidShow', () => setTyping(true)),
+      Keyboard.addListener('keyboardDidHide', () => setTyping(false)),
+    ];
+    return () => subs.forEach((sub) => sub.remove());
+  }, []);
+  const code = normalizeCode(typed);
+  const whole = typed.replace('-', '').length === CODE_LENGTH;
+  const info = useQuery({
+    queryKey: ['sign-in-code', code],
+    queryFn: () => unwrap(fetchClient.GET('/api/auth/codes/{code}', { params: { path: { code: code! } } })),
+    enabled: !!code,
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0,
+  });
 
-  function choose() {
-    const chosen = normalizeCode(typed);
-    if (chosen) onCode(chosen);
-    else setError('A code has 6 letters and digits.');
-  }
+  if (code && info.data) return <CodeDetails code={code} device={info.data} />;
+  if (code && scanned && info.isPending) return <Loading />;
 
+  const error =
+    code && info.isError
+      ? message(info.error)
+      : whole && !code
+        ? "That code isn't valid or has expired."
+        : tooShort
+          ? 'A code has 6 letters and digits.'
+          : null;
+  const next = () => {
+    if (!code) setTooShort(true);
+    else if (!info.isFetching) {
+      setScanned(false);
+      void info.refetch();
+    }
+  };
   return (
     <>
-      <Scanner onCode={onCode} />
+      {!typing && (
+        <Scanner
+          onCode={(chosen) => {
+            setScanned(true);
+            setTyped(formatCode(chosen));
+          }}
+        />
+      )}
       <Field
         label="Code"
         value={typed}
         onChangeText={(value) => {
-          setTyped(value.toUpperCase());
-          setError(null);
+          setScanned(false);
+          setTooShort(false);
+          setTyped(typeCode(value, typed));
         }}
         autoCapitalize="characters"
         autoCorrect={false}
         autoComplete="off"
         returnKeyType="go"
-        onSubmitEditing={choose}
+        submitBehavior="submit"
+        onSubmitEditing={next}
         style={styles.codeInput}
       />
       {error && <ErrorText>{error}</ErrorText>}
-      <Button title="Continue" variant="secondary" onPress={choose} disabled={!typed.trim()} />
+      <Button title="Next" variant="secondary" onPress={next} busy={!!code && info.isFetching} disabled={!typed} />
     </>
   );
 }
@@ -156,15 +197,13 @@ const AIM_MARGIN = 0.18;
 const CORNER = 28;
 const CORNER_LINE = 4;
 
-function CodeDetails({ code, onOther }: { code: string; onOther: () => void }) {
+/** How long Sign in as … waits, so a tap meant for what was there before can't approve a device. */
+const APPROVE_AFTER_MS = 1000;
+
+function CodeDetails({ code, device }: { code: string; device: Schemas['SignInCodeInfo'] }) {
   const me = $api.useQuery('get', '/api/auth/me');
-  const info = useQuery({
-    queryKey: ['sign-in-code', code],
-    queryFn: () => unwrap(fetchClient.GET('/api/auth/codes/{code}', { params: { path: { code } } })),
-    retry: false,
-    staleTime: Infinity,
-    gcTime: 0,
-  });
+  // An older server doesn't tell the kind and the address.
+  const detailed = useFeature('device-notices');
   const answer = useMutation({
     mutationFn: (verb: 'approve' | 'deny') =>
       unwrap(
@@ -174,14 +213,11 @@ function CodeDetails({ code, onOther }: { code: string; onOther: () => void }) {
       ),
   });
 
-  if (info.isPending) return <Loading />;
-  if (info.isError)
-    return (
-      <>
-        <ErrorText>{message(info.error)}</ErrorText>
-        <Button title="Another code" variant="secondary" onPress={onOther} />
-      </>
-    );
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setReady(true), APPROVE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
   if (answer.isSuccess)
     return (
@@ -196,25 +232,27 @@ function CodeDetails({ code, onOther }: { code: string; onOther: () => void }) {
       </View>
     );
 
-  const device = info.data;
   const name = me.data?.displayName ?? me.data?.username ?? '';
   return (
     <>
       <View style={styles.card}>
-        <Row label="Code" value={formatCode(device.code)} mono />
-        <Row label="Device" value={device.device ?? 'Unknown'} />
-        <Row
-          label="Network"
-          value={device.sameNetwork ? 'This network' : `Another network · ${device.network}`}
-          danger={!device.sameNetwork}
-        />
+        <View style={styles.picture}>
+          <Ionicons name={deviceIcon(detailed ? device.kind : undefined)} size={36} color={colors.text} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.device}>{device.device ?? 'Unknown device'}</Text>
+          {detailed && device.address && <Text style={styles.detail}>{device.address}</Text>}
+          <Text style={[styles.detail, !device.sameNetwork && { color: colors.danger }]}>
+            {device.sameNetwork ? 'This network' : 'Another network'}
+          </Text>
+        </View>
       </View>
       {answer.isError && <ErrorText>{message(answer.error)}</ErrorText>}
       <Button
         title={`Sign in as ${name}`}
         onPress={() => answer.mutate('approve')}
         busy={answer.isPending && answer.variables === 'approve'}
-        disabled={answer.isPending || !me.data}
+        disabled={!ready || answer.isPending || !me.data}
       />
       <Button
         title="Deny"
@@ -224,15 +262,6 @@ function CodeDetails({ code, onOther }: { code: string; onOther: () => void }) {
         disabled={answer.isPending}
       />
     </>
-  );
-}
-
-function Row({ label, value, mono, danger }: { label: string; value: string; mono?: boolean; danger?: boolean }) {
-  return (
-    <View style={styles.row}>
-      <Text style={styles.rowLabel}>{label}</Text>
-      <Text style={[styles.rowValue, mono && styles.mono, danger && { color: colors.danger }]}>{value}</Text>
-    </View>
   );
 }
 
@@ -250,11 +279,10 @@ const styles = StyleSheet.create({
   bottomLeft: { borderBottomWidth: CORNER_LINE, borderLeftWidth: CORNER_LINE, borderBottomLeftRadius: radius },
   bottomRight: { borderBottomWidth: CORNER_LINE, borderRightWidth: CORNER_LINE, borderBottomRightRadius: radius },
   codeInput: { fontFamily: 'monospace', letterSpacing: 4 },
-  card: { backgroundColor: colors.card, borderRadius: radius, padding: space.lg, gap: space.sm },
-  row: { flexDirection: 'row', gap: space.md },
-  rowLabel: { color: colors.textMuted, fontSize: text.body, width: 72 },
-  rowValue: { color: colors.text, fontSize: text.body, flex: 1 },
-  mono: { fontFamily: 'monospace', letterSpacing: 2 },
+  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderRadius: radius, padding: space.lg, gap: space.lg },
+  picture: { width: 72, height: 72, borderRadius: radius, backgroundColor: colors.muted, alignItems: 'center', justifyContent: 'center' },
+  device: { color: colors.text, fontSize: text.title, fontWeight: '600' },
+  detail: { color: colors.textMuted, fontSize: text.body },
   done: { alignItems: 'center', gap: space.md, paddingVertical: space.xl },
   doneText: { color: colors.text, fontSize: text.title, fontWeight: '600' },
 });

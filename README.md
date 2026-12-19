@@ -50,8 +50,8 @@ What works now, and what's planned, roughly in order.
 - [x] Downloads, to watch without a connection: a film, an episode, a season or a series, at a quality picked each
   time and remembered as a ceiling (on mobile data it asks: now, or wait for Wi-Fi), fetched while the server
   converts them, and updated when the server's file changes
-- [x] DVDs: the disc's own menu (pictures, motion menus, music, buttons), its titles and extras, the disc's
-  subtitles drawn by the app; the film plays instead when a menu fails
+- [x] DVDs: Play starts the film, the Disc menu button opens the disc's own menu (pictures, motion menus, music,
+  buttons), its titles and extras, the disc's subtitles drawn by the app; the film plays instead when a menu fails
 - [x] DVD downloads: the film with every audio track and the disc's subtitles, and its menus, which work offline
 - [x] Picture subtitles (Blu-ray, DVD) drawn by the app: picking or changing them doesn't restart the video, and
   downloads keep them

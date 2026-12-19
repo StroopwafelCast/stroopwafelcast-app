@@ -17,6 +17,33 @@ export function formatCode(code: string): string {
 }
 
 /**
+ * The code field's text after a change: capitals, with the dash put in after the third character. `before` is the text
+ * it had: with Backspace the dash goes too, or it would come back at once. A whole code takes no more characters.
+ */
+export function typeCode(typed: string, before: string): string {
+  let code = typed.replace(/[^0-9a-z]/gi, '').toUpperCase();
+  if (code.length > CODE_LENGTH) {
+    if (before.replace('-', '').length === CODE_LENGTH) return before;
+    code = code.slice(0, CODE_LENGTH);
+  }
+  const dash = typed.length < before.length ? code.length > 3 : code.length >= 3;
+  return dash ? `${code.slice(0, 3)}-${code.slice(3)}` : code;
+}
+
+const DEVICE_ICONS = {
+  Browser: 'globe-outline',
+  Phone: 'phone-portrait-outline',
+  Tablet: 'tablet-portrait-outline',
+  Tv: 'tv-outline',
+  Xbox: 'logo-xbox',
+} as const;
+
+/** The picture of a kind of device (the server's `DeviceKind`); one this app doesn't know gets the browser's. */
+export function deviceIcon(kind: string | undefined) {
+  return DEVICE_ICONS[kind as keyof typeof DEVICE_ICONS] ?? DEVICE_ICONS.Browser;
+}
+
+/**
  * The code in a scanned QR: the device's `{its address}/link?code=…`, or `stroopwafelcast://link?code=…`. The address
  * isn't compared with this app's server, since a device may reach the same server by another name; a code from another
  * server is simply not found there. Null for anything else.
