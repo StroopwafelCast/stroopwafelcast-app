@@ -1,6 +1,6 @@
 import { fetch as streamingFetch } from 'expo/fetch';
 import type { VideoPlayer } from 'expo-video';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { type PlaybackInfo, serverHeaders, serverUrl } from '@/api/client';
@@ -189,5 +189,12 @@ export function useAutoQuality({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player]);
 
-  return { ready, checking, levels };
+  /** After a jump in the stream: its short wait and its changed buffer say nothing about the connection. */
+  const jumped = useCallback(() => {
+    trend.current.reset();
+    state.current.stalledSince = 0;
+    if (state.current.playingSince) state.current.playingSince = Date.now();
+  }, []);
+
+  return { ready, checking, levels, jumped };
 }

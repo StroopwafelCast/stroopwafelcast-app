@@ -1,4 +1,4 @@
-import { streamPath, streamQuery } from '../stream';
+import { inStream, streamPath, streamQuery } from '../stream';
 
 describe('streamPath', () => {
   const file = '0193a5b2-0000-7000-8000-00000000000f';
@@ -40,5 +40,22 @@ describe('streamQuery', () => {
       audio: 2,
       aac: true,
     });
+  });
+});
+
+describe('inStream', () => {
+  it('jumps in what the player has loaded and the server keeps', () => {
+    const stream = { offset: 600, reached: 150 };
+    expect(inStream(700, stream)).toBe(true);
+    expect(inStream(749, stream)).toBe(true);
+    expect(inStream(650, stream)).toBe(true);
+    expect(inStream(749.5, stream)).toBe(false); // at the edge of what is loaded
+    expect(inStream(649, stream)).toBe(false); // the server may have deleted it
+  });
+
+  it('does not go before the start of the stream, or into one that has loaded nothing', () => {
+    expect(inStream(600, { offset: 600, reached: 20 })).toBe(true);
+    expect(inStream(599.9, { offset: 600, reached: 20 })).toBe(false);
+    expect(inStream(600, { offset: 600, reached: 0 })).toBe(false);
   });
 });
