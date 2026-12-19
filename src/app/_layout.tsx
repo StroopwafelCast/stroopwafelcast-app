@@ -31,6 +31,12 @@ const theme = {
   colors: { ...DarkTheme.colors, background: colors.background, card: colors.background, text: colors.text },
 };
 
+/**
+ * From iOS 26 a swipe to the right anywhere goes back, also one that drags the seek bar: in the player only from the
+ * left edge (the way out while it loads).
+ */
+const player = { animation: 'fade', orientation: 'landscape', fullScreenGestureEnabled: false } as const;
+
 export default function RootLayout() {
   const { loaded, server, token } = useSession();
 
@@ -85,8 +91,8 @@ export default function RootLayout() {
             <Stack.Screen name="collections/[id]" />
             <Stack.Screen name="account" options={{ presentation: 'modal' }} />
             <Stack.Screen name="link" />
-            <Stack.Screen name="play/[id]" options={{ animation: 'fade', orientation: 'landscape' }} />
-            <Stack.Screen name="disc/[id]" options={{ animation: 'fade', orientation: 'landscape' }} />
+            <Stack.Screen name="play/[id]" options={player} />
+            <Stack.Screen name="disc/[id]" options={player} />
           </Stack.Protected>
         </Stack>
       </ThemeProvider>
