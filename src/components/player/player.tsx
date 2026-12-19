@@ -23,7 +23,7 @@ import { Button, ErrorText, Loading } from '@/components/ui';
 import type { Download } from '@/lib/download-state';
 import { savedSegments } from '@/lib/downloads';
 import { reportProgress } from '@/lib/watch-sync';
-import { containRect } from '@/lib/disc/picture-rect';
+import { frameRect } from '@/lib/disc/picture-rect';
 import { useFeature } from '@/lib/features';
 import { clock, episodeLabel } from '@/lib/format';
 import { type Plan, plannedMethods, type Quality, qualityChoices } from '@/lib/plan';
@@ -50,8 +50,8 @@ const LONG_PAUSE_MS = 9 * 60_000;
 /** …and a transcode after 3 (it holds the GPU); restarting is quick. */
 const TRANSCODE_LONG_PAUSE_MS = 2.5 * 60_000;
 
-/** The iPhone gets converted streams as HLS: its player doesn't play an MP4 without an end. */
-const HLS = Platform.OS === 'ios';
+/** The iPhone plays converted streams only as HLS: its player doesn't play an MP4 without an end. */
+const ONLY_HLS = Platform.OS === 'ios';
 /** Read ahead of an HLS stream (seconds): the server makes about a minute, and keeps what was played for two. */
 const HLS_BUFFER = 50;
 
@@ -193,16 +193,17 @@ export function Player({
   });
   /** The size the stream is asked for: the one picked, or Auto's. */
   const sizeOf = (a: Attempt): Quality => (a.quality === 'auto' ? a.level : a.quality);
-  const serverHls = useFeature('hls-streams');
+  /** Converted streams come as HLS, or from an older server as one MP4 (which the iPhone can't play). */
+  const hls = useFeature('hls-streams');
   const planFor = useCallback(
     (a: Attempt): Plan => {
       if (local) return LOCAL_PLAN;
       const planned = plannedMethods(info, caps, { ...a, quality: a.quality === 'auto' ? a.level : a.quality });
-      if (!HLS || serverHls || !planned.methods.length) return planned;
+      if (!ONLY_HLS || hls || !planned.methods.length) return planned;
       const methods = planned.methods.filter((m) => !isConverted(m));
       return methods.length ? { methods } : { methods, reason: 'Update the server to play this on an iPhone.' };
     },
-    [local, info, caps, serverHls],
+    [local, info, caps, hls],
   );
   const plan = planFor(attempt);
   const method = plan.methods[attempt.index];
@@ -216,7 +217,7 @@ export function Player({
   const [discSub, setDiscSub] = useState<DiscSubtitle | null>(first.discSub);
   const [failed, setFailed] = useState<string | null>(null);
   const [controls, setControls] = useState(true);
-  const [panel, setPanel] = useState<'subtitles' | 'settings' | null>(null);
+  const [panel, setPanel] = useState<'subtitles' | 'audio' | 'settings' | null>(null);
   const [scrub, setScrub] = useState<number | null>(null);
   const [upNext, setUpNext] = useState<false | 'credits' | 'ended'>(false);
   /** Bumped by every press on the controls: the time until they hide starts again. */
@@ -224,7 +225,7 @@ export function Player({
 
   const player = useVideoPlayer(null, (p) => {
     p.timeUpdateEventInterval = 0.25;
-    if (HLS) p.bufferOptions = { preferredForwardBufferDuration: HLS_BUFFER };
+    if (ONLY_HLS) p.bufferOptions = { preferredForwardBufferDuration: HLS_BUFFER };
   });
   const { status, error } = useEvent(player, 'statusChange', { status: player.status });
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
@@ -232,7 +233,7 @@ export function Player({
   const [loaded, setLoaded] = useState<Attempt | null>(null);
   // Film time = offset + the player's time: converted streams start at 0, at the keyframe or time they really start at.
   // `reached`: how far (player's time) it has loaded: an HLS stream can jump in that (`inStream`).
-  const playingNow = useRef<{ attempt: Attempt; offset: number; reached: number } | null>(null);
+  const playingNow = useRef<{ attempt: Attempt; offset: number; reached: number; hls: boolean } | null>(null);
   const [time, setTimeOf] = useState<{ attempt: Attempt; film: number } | null>(null);
   useEffect(() => {
     const sub = player.addListener('timeUpdate', ({ currentTime, bufferedPosition }) => {
@@ -328,7 +329,7 @@ export function Player({
         if (cancelled) return;
         if (data) start = data.time;
       }
-      if (!HLS || !isConverted(method)) {
+      if (!hls || !isConverted(method)) {
         const uri = serverUrl(streamPath(info.fileId, method, options()));
         return player.replaceAsync({ uri, headers: serverHeaders(), contentType: 'progressive', metadata });
       }
@@ -347,7 +348,7 @@ export function Player({
     load().then(
       () => {
         if (cancelled) return;
-        playingNow.current = { attempt, offset: isConverted(method) ? start : 0, reached: 0 };
+        playingNow.current = { attempt, offset: isConverted(method) ? start : 0, reached: 0, hls: hls && isConverted(method) };
         setLoaded(attempt);
         // A download's seek index comes after its header (a fragmented MP4): a seek before the player has read it can
         // leave it loading nothing, so a download seeks once it's ready.
@@ -520,13 +521,18 @@ export function Player({
     local,
     trackKey: subtitleTracks.find((t) => t.discStream === discSub?.stream)?.key ?? null,
   });
-  // Where the picture is on the screen (shown whole), for what's drawn over it.
+  // Black bars inside the video go off the screen where it has room for a larger picture (not with subtitles the server
+  // draws into them).
+  const area = attempt.burn ? null : (preview?.picture ?? null);
+  // Where the video's frame is on the screen, for what's drawn over it.
   // (A file on the phone has no current track, its one track is among those available once it's ready.)
   const { videoTrack: changed } = useEvent(player, 'videoTrackChange', { videoTrack: player.videoTrack });
   const videoTrack = changed ?? (status === 'readyToPlay' ? (player.videoTrack ?? player.availableVideoTracks[0]) : null);
-  const picture = videoTrack?.size.height
-    ? containRect(width, height, videoTrack.size.width / videoTrack.size.height)
-    : { x: 0, y: 0, width: 0, height: 0 };
+  // Between two streams there's no track: the last one's shape stays, so the picture keeps its size.
+  const [aspect, setAspect] = useState(0);
+  const trackAspect = videoTrack?.size.height ? videoTrack.size.width / videoTrack.size.height : aspect;
+  if (trackAspect !== aspect) setAspect(trackAspect);
+  const picture = frameRect(width, height, aspect, area);
 
   // The controls hide after a few seconds without a touch while playing.
   useEffect(() => {
@@ -540,7 +546,7 @@ export function Player({
     if (!method) return false;
     if (!isConverted(method)) return true;
     const now = playingNow.current;
-    return HLS && now?.attempt === attempt && !streamGone() && inStream(to, now);
+    return !!now?.hls && now.attempt === attempt && !streamGone() && inStream(to, now);
   }
 
   function seek(target: number) {
@@ -628,57 +634,65 @@ export function Player({
             onSelect: (key) => chooseSubtitle(key === 'off' ? null : key),
           },
         ]
-      : [
-          ...(info.audio.length > 1
-            ? [
-                {
-                  title: 'Audio',
-                  options: info.audio.map((a) => ({ key: String(a.index), label: a.label })),
-                  selected: local ? String(info.audio[localAudio]?.index) : String(attempt.audioIndex),
-                  onSelect: (key: string) => {
-                    if (!local) return change({ audioIndex: Number(key) });
-                    const i = info.audio.findIndex((a) => String(a.index) === key);
-                    if (setAudioTrack(player, i)) setLocalAudio(i);
+      : panel === 'audio'
+        ? [
+            {
+              title: 'Audio',
+              options: info.audio.map((a) => ({ key: String(a.index), label: a.label })),
+              selected: local ? String(info.audio[localAudio]?.index) : String(attempt.audioIndex),
+              onSelect: (key) => {
+                if (!local) return change({ audioIndex: Number(key) });
+                const i = info.audio.findIndex((a) => String(a.index) === key);
+                if (setAudioTrack(player, i)) setLocalAudio(i);
+              },
+            },
+          ]
+        : [
+            ...(qualities.length
+              ? [
+                  {
+                    title: 'Quality',
+                    options: [
+                      // "Auto · 480p" while Auto plays a smaller size (for the connection or mobile data).
+                      { key: 'auto', label: 'Auto', detail: attempt.quality === 'auto' && attempt.level !== 'auto' ? `${attempt.level}p` : undefined },
+                      ...qualities.map((q) => ({ key: q, label: `${q}p` })),
+                    ],
+                    selected: attempt.quality,
+                    onSelect: (key: string) => {
+                      store('quality', key);
+                      // Auto picked: the best it may play (on mobile data, the limit), and it follows the connection from there.
+                      change(key === 'auto' ? { quality: 'auto', level: auto.levels[0].quality } : { quality: key as Quality });
+                    },
                   },
-                },
-              ]
-            : []),
-          ...(qualities.length
-            ? [
-                {
-                  title: 'Quality',
-                  options: [
-                    // "Auto · 480p" while Auto plays a smaller size (for the connection or mobile data).
-                    { key: 'auto', label: 'Auto', detail: attempt.quality === 'auto' && attempt.level !== 'auto' ? `${attempt.level}p` : undefined },
-                    ...qualities.map((q) => ({ key: q, label: `${q}p` })),
-                  ],
-                  selected: attempt.quality,
-                  onSelect: (key: string) => {
-                    store('quality', key);
-                    // Auto picked: the best it may play (on mobile data, the limit), and it follows the connection from there.
-                    change(key === 'auto' ? { quality: 'auto', level: auto.levels[0].quality } : { quality: key as Quality });
+                ]
+              : []),
+            ...(angles > 1
+              ? [
+                  {
+                    title: 'Angle',
+                    options: Array.from({ length: angles }, (_, i) => ({ key: String(i + 1), label: `Angle ${i + 1}` })),
+                    selected: String(attempt.angle),
+                    onSelect: (key: string) => change({ angle: Number(key) }),
                   },
-                },
-              ]
-            : []),
-          ...(angles > 1
-            ? [
-                {
-                  title: 'Angle',
-                  options: Array.from({ length: angles }, (_, i) => ({ key: String(i + 1), label: `Angle ${i + 1}` })),
-                  selected: String(attempt.angle),
-                  onSelect: (key: string) => change({ angle: Number(key) }),
-                },
-              ]
-            : []),
-        ];
+                ]
+              : []),
+          ];
 
   return (
     <Pressable style={styles.page} onPress={taps.onPress}>
       {/* The video view never gets touches: as a native view it would take a finger's tap (one that moves a little) for
           itself, and the controls wouldn't come back. */}
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
-        <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls={false} contentFit="contain" />
+        <VideoView
+          player={player}
+          style={
+            area && picture.width > 0
+              ? { position: 'absolute', left: picture.x, top: picture.y, width: picture.width, height: picture.height }
+              : StyleSheet.absoluteFill
+          }
+          nativeControls={false}
+          contentFit="contain"
+        />
       </View>
       {status !== 'readyToPlay' && (
         <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
@@ -713,8 +727,13 @@ export function Player({
                 <MaterialIcons name={subtitleShown ? 'closed-caption' : 'closed-caption-off'} size={26} color={colors.text} />
               </Pressable>
             )}
-            {(info.audio.length > 1 || qualities.length > 0 || angles > 1) && (
-              <Pressable onPress={() => setPanel('settings')} hitSlop={10} accessibilityLabel="Audio and quality">
+            {info.audio.length > 1 && (
+              <Pressable onPress={() => setPanel('audio')} hitSlop={10} accessibilityLabel="Audio">
+                <Ionicons name="headset-outline" size={24} color={colors.text} />
+              </Pressable>
+            )}
+            {(qualities.length > 0 || angles > 1) && (
+              <Pressable onPress={() => setPanel('settings')} hitSlop={10} accessibilityLabel="Quality">
                 <Ionicons name="settings-outline" size={24} color={colors.text} />
               </Pressable>
             )}
@@ -765,6 +784,7 @@ export function Player({
           forcedOnly={discSub.forcedOnly}
           picture={picture}
           storage={{ width: info.video.width ?? 720, height: info.video.height ?? 576 }}
+          box={{ width, height }}
         />
       )}
       {subtitleTrack && !subtitleTrack.text && (

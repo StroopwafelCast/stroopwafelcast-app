@@ -41,6 +41,7 @@ What works now, and what's planned, roughly in order.
 - [x] Progress and the server's Activity page
 - [x] Double-tapping the left or right of the picture to go back or forward 10 seconds
 - [x] Seek previews (thumbnails while dragging)
+- [x] Black bars inside a video go off a wide screen
 - [x] Signing another device in (a TV, a computer): its QR scanned in the app (Account → Sign in another device), or its code typed
 - [x] Quality that follows the connection, from a speed test, and a limit on mobile data (720p unless changed in
   Account); a size picked in the player plays as picked
@@ -81,7 +82,8 @@ An emulator reaches the computer it runs on at `10.0.2.2`, so a server there is 
 **iPhone:** for testing only. CI builds the app on a macOS runner and uploads it to TestFlight on each push to `dev` and
 on each manual run (Actions → App → Run workflow). Pull requests build it without signing, which shows if it builds. An
 iPhone build does not contain the Android-only modules (`modules/`). Thus, it has no downloads, and what it plays is a
-fixed list (`modules/media-caps`). Converted films play as HLS there, which needs a server with the feature `hls-streams`.
+fixed list (`modules/media-caps`). Converted films play there only from a server with the feature `hls-streams`. Android
+plays them also from an older server, but each seek then waits for a new stream.
 
 ## Signing
 

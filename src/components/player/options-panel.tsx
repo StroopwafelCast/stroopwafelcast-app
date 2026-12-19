@@ -7,7 +7,7 @@ import { colors, space, text } from '@/theme';
 export type Option = { key: string; label: string; detail?: string };
 export type Section = { title: string; options: Option[]; selected: string; onSelect: (key: string) => void };
 
-/** A list over the right of the picture (Subtitles, or Audio and Quality); a tap outside it closes it. */
+/** A list over the right of the picture (Subtitles, Audio, or Quality); a tap outside it closes it. */
 export function OptionsPanel({ sections, onClose }: { sections: Section[]; onClose: () => void }) {
   const insets = useSafeAreaInsets();
   return (
