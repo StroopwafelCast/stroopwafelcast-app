@@ -217,7 +217,7 @@ export function Player({
   const [discSub, setDiscSub] = useState<DiscSubtitle | null>(first.discSub);
   const [failed, setFailed] = useState<string | null>(null);
   const [controls, setControls] = useState(true);
-  const [panel, setPanel] = useState<'subtitles' | 'settings' | null>(null);
+  const [panel, setPanel] = useState<'subtitles' | 'audio' | 'settings' | null>(null);
   const [scrub, setScrub] = useState<number | null>(null);
   const [upNext, setUpNext] = useState<false | 'credits' | 'ended'>(false);
   /** Bumped by every press on the controls: the time until they hide starts again. */
@@ -634,50 +634,49 @@ export function Player({
             onSelect: (key) => chooseSubtitle(key === 'off' ? null : key),
           },
         ]
-      : [
-          ...(info.audio.length > 1
-            ? [
-                {
-                  title: 'Audio',
-                  options: info.audio.map((a) => ({ key: String(a.index), label: a.label })),
-                  selected: local ? String(info.audio[localAudio]?.index) : String(attempt.audioIndex),
-                  onSelect: (key: string) => {
-                    if (!local) return change({ audioIndex: Number(key) });
-                    const i = info.audio.findIndex((a) => String(a.index) === key);
-                    if (setAudioTrack(player, i)) setLocalAudio(i);
+      : panel === 'audio'
+        ? [
+            {
+              title: 'Audio',
+              options: info.audio.map((a) => ({ key: String(a.index), label: a.label })),
+              selected: local ? String(info.audio[localAudio]?.index) : String(attempt.audioIndex),
+              onSelect: (key) => {
+                if (!local) return change({ audioIndex: Number(key) });
+                const i = info.audio.findIndex((a) => String(a.index) === key);
+                if (setAudioTrack(player, i)) setLocalAudio(i);
+              },
+            },
+          ]
+        : [
+            ...(qualities.length
+              ? [
+                  {
+                    title: 'Quality',
+                    options: [
+                      // "Auto · 480p" while Auto plays a smaller size (for the connection or mobile data).
+                      { key: 'auto', label: 'Auto', detail: attempt.quality === 'auto' && attempt.level !== 'auto' ? `${attempt.level}p` : undefined },
+                      ...qualities.map((q) => ({ key: q, label: `${q}p` })),
+                    ],
+                    selected: attempt.quality,
+                    onSelect: (key: string) => {
+                      store('quality', key);
+                      // Auto picked: the best it may play (on mobile data, the limit), and it follows the connection from there.
+                      change(key === 'auto' ? { quality: 'auto', level: auto.levels[0].quality } : { quality: key as Quality });
+                    },
                   },
-                },
-              ]
-            : []),
-          ...(qualities.length
-            ? [
-                {
-                  title: 'Quality',
-                  options: [
-                    // "Auto · 480p" while Auto plays a smaller size (for the connection or mobile data).
-                    { key: 'auto', label: 'Auto', detail: attempt.quality === 'auto' && attempt.level !== 'auto' ? `${attempt.level}p` : undefined },
-                    ...qualities.map((q) => ({ key: q, label: `${q}p` })),
-                  ],
-                  selected: attempt.quality,
-                  onSelect: (key: string) => {
-                    store('quality', key);
-                    // Auto picked: the best it may play (on mobile data, the limit), and it follows the connection from there.
-                    change(key === 'auto' ? { quality: 'auto', level: auto.levels[0].quality } : { quality: key as Quality });
+                ]
+              : []),
+            ...(angles > 1
+              ? [
+                  {
+                    title: 'Angle',
+                    options: Array.from({ length: angles }, (_, i) => ({ key: String(i + 1), label: `Angle ${i + 1}` })),
+                    selected: String(attempt.angle),
+                    onSelect: (key: string) => change({ angle: Number(key) }),
                   },
-                },
-              ]
-            : []),
-          ...(angles > 1
-            ? [
-                {
-                  title: 'Angle',
-                  options: Array.from({ length: angles }, (_, i) => ({ key: String(i + 1), label: `Angle ${i + 1}` })),
-                  selected: String(attempt.angle),
-                  onSelect: (key: string) => change({ angle: Number(key) }),
-                },
-              ]
-            : []),
-        ];
+                ]
+              : []),
+          ];
 
   return (
     <Pressable style={styles.page} onPress={taps.onPress}>
@@ -728,8 +727,13 @@ export function Player({
                 <MaterialIcons name={subtitleShown ? 'closed-caption' : 'closed-caption-off'} size={26} color={colors.text} />
               </Pressable>
             )}
-            {(info.audio.length > 1 || qualities.length > 0 || angles > 1) && (
-              <Pressable onPress={() => setPanel('settings')} hitSlop={10} accessibilityLabel="Audio and quality">
+            {info.audio.length > 1 && (
+              <Pressable onPress={() => setPanel('audio')} hitSlop={10} accessibilityLabel="Audio">
+                <Ionicons name="headset-outline" size={24} color={colors.text} />
+              </Pressable>
+            )}
+            {(qualities.length > 0 || angles > 1) && (
+              <Pressable onPress={() => setPanel('settings')} hitSlop={10} accessibilityLabel="Quality">
                 <Ionicons name="settings-outline" size={24} color={colors.text} />
               </Pressable>
             )}
