@@ -50,8 +50,9 @@ final class Downloader: @unchecked Sendable {
   @MainActor private var task: BGTask?
   /// Asked for and not started yet.
   @MainActor private var requested: String?
-  /// The transfers the task's progress counts: those there since it was asked for.
+  /// The transfers the task's text counts: those there since it was asked for.
   @MainActor private var counted: [String] = []
+  @MainActor private var meter = WorkMeter()
 
   private init() {
     // Not Application Support: the space in its name has to be escaped wherever a path becomes an address.
@@ -144,7 +145,9 @@ final class Downloader: @unchecked Sendable {
     guard registered else { return }
     requested = id
     counted = store.all().filter(\.active).map(\.key)
-    let (title, subtitle, _) = summary()
+    meter = WorkMeter()
+    meter.update(store.all())
+    let (title, subtitle) = summary()
     do {
       try BGTaskScheduler.shared.submit(BGContinuedProcessingTaskRequest(identifier: id, title: title, subtitle: subtitle))
     } catch {
@@ -178,23 +181,23 @@ final class Downloader: @unchecked Sendable {
   @MainActor private func progress() {
     guard #available(iOS 26, *), let task = task as? BGContinuedProcessingTask else { return }
     for t in store.all() where t.active && !counted.contains(t.key) { counted.append(t.key) }
-    let (title, subtitle, fraction) = summary()
-    task.progress.totalUnitCount = 10_000
-    task.progress.completedUnitCount = Int64(fraction * 10_000)
+    meter.update(store.all())
+    let (title, subtitle) = summary()
+    task.progress.totalUnitCount = meter.total
+    task.progress.completedUnitCount = meter.completed
     task.updateTitle(title, subtitle: subtitle)
   }
 
-  /// The film under way, "45% · 2 of 5", and how far they all are.
-  @MainActor private func summary() -> (String, String, Double) {
+  /// The film under way, and "45% · 2 of 5".
+  @MainActor private func summary() -> (String, String) {
     let all = store.all()
     // One that is gone from the list is finished (the app took its file) or cancelled.
     let parts = counted.map { key in all.first { $0.key == key } }
-    let fraction = parts.reduce(0) { $0 + ($1?.fraction ?? 1) } / Double(max(1, parts.count))
     guard let i = parts.firstIndex(where: { $0?.status == .running }) ?? parts.firstIndex(where: { $0?.active == true }), let t = parts[i] else {
-      return ("Downloads", "", fraction)
+      return ("Downloads", "")
     }
     let percent = "\(Int(t.fraction * 100))%"
     let place = parts.count > 1 ? " · \(i + 1) of \(parts.count)" : ""
-    return (t.title, (t.waiting == "server" && t.fraction == 0 ? "Waiting for the server" : percent) + place, fraction)
+    return (t.title, (t.waiting == "server" && t.fraction == 0 ? "Waiting for the server" : percent) + place)
   }
 }
