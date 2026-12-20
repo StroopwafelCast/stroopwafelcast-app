@@ -1,4 +1,4 @@
-import { sheetPath, sheetsMade, tileAt, type Trickplay } from '../trickplay';
+import { sheetFiles, sheetPath, sheetsMade, tileAt, type Trickplay } from '../trickplay';
 
 const info: Trickplay = { interval: 10, width: 320, height: 180, columns: 10, rows: 10, count: 150, total: 230, version: 'v 1', picture: null };
 
@@ -17,6 +17,14 @@ it('keeps the last sheet as tall as its rows', () => {
   const done = { ...info, count: 230 };
   expect(tileAt('f1', done, 2205)).toMatchObject({ path: sheetPath('f1', done, 2), sheetHeight: 3 * 180 });
   expect(tileAt('f1', done, 99_999)).toMatchObject({ x: 9 * 320, y: 2 * 180 });
+});
+
+it('names the files of the sheets made, by their paths', () => {
+  expect(sheetFiles('f1', info)).toEqual([
+    { path: sheetPath('f1', info, 0), name: 'preview-0.webp' },
+    { path: sheetPath('f1', info, 1), name: 'preview-1.webp' },
+  ]);
+  expect(sheetFiles('f1', { ...info, count: 0 })).toEqual([]);
 });
 
 it('counts the sheets made', () => {

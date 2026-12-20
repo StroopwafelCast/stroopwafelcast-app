@@ -24,6 +24,11 @@ export function sheetsMade(info: Trickplay) {
   return Math.ceil(info.count / (info.columns * info.rows));
 }
 
+/** The sheets made so far: each one's path on the server, and its name beside a download. */
+export function sheetFiles(fileId: string, info: Trickplay): { path: string; name: string }[] {
+  return Array.from({ length: sheetsMade(info) }, (_, n) => ({ path: sheetPath(fileId, info, n), name: `preview-${n}.webp` }));
+}
+
 /** The thumbnail for `seconds` into the video, or null when it isn't made yet. */
 export function tileAt(fileId: string, info: Trickplay, seconds: number): Thumbnail | null {
   if (info.interval <= 0 || info.count <= 0) return null;

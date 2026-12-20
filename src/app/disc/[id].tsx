@@ -25,6 +25,7 @@ import {
 } from '@/lib/downloads';
 import { DvdMachine, Menu, type Output, type Program, type Snapshot } from '@/lib/disc/vm';
 import { hasFeature } from '@/lib/features';
+import { useServerReachable } from '@/lib/reachable';
 import { session } from '@/lib/session';
 
 /** In the intro, titles at least this long are the film itself: not played, the menu is shown instead. */
@@ -103,10 +104,14 @@ export default function DiscRoute() {
   );
   // The state saved on the last visit comes with the program: one cached from before it was saved won't do.
   const fresh = program.isSuccess && program.isFetchedAfterMount;
-  // Offline, the query waits for the network (paused) rather than failing.
-  const unreachable = program.isError || program.fetchStatus === 'paused';
+  // Known to be out of reach: not waited for (an iPhone gives a server that's elsewhere a minute).
+  const reachable = useServerReachable();
+  const unreachable = program.isError || program.fetchStatus === 'paused' || !reachable;
+  // Once the download has started it goes on, also when the server is back before its answer.
+  const [begun, setBegun] = useState(false);
+  if (onPhone && !begun && (fresh || unreachable)) setBegun(true);
   const ready: Program | null = onPhone
-    ? fresh || unreachable
+    ? begun || fresh || unreachable
       ? programOnPhone(onPhone.saved, onPhone.download, fresh ? program.data : null)
       : null
     : fresh

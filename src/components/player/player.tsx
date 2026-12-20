@@ -516,7 +516,7 @@ export function Player({
     local,
   });
   // A disc's previews are of its main title.
-  const preview = usePreview(info.fileId, !disc || disc.isMain);
+  const preview = usePreview(info.fileId, !disc || disc.isMain, local);
   const discUnits = useDiscUnits({
     fileId: info.fileId,
     title: disc?.title ?? '',
@@ -719,10 +719,9 @@ export function Player({
             </Text>
             {playing && (
               <Pressable
-                onPress={() => {
-                  const at = positionRef.current;
-                  void report().finally(() => playing.onMenu(at));
-                }}
+                // The progress is reported as this player goes: waiting for it keeps the menu away when the server
+                // can't be reached (an iPhone gives it a minute).
+                onPress={() => playing.onMenu(positionRef.current)}
                 hitSlop={10}
                 style={styles.discMenu}
                 accessibilityLabel="Disc menu">

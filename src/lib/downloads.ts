@@ -32,12 +32,14 @@ import { hasFeature } from './features';
 import { imagePath } from './images';
 import { playableAudioCodecs } from './plan';
 import { stored } from './preferences';
+import { checkReachable, serverReachable } from './reachable';
 import { session } from './session';
+import { sheetFiles, type Trickplay } from './trickplay';
 
 /**
  * Films and episodes on the phone (docs/downloads.md in the server, README here). The list is kept in the app's
- * documents as JSON, each download's extras (its playback info, Skip intro's segments, text subtitles, pictures) in a
- * folder of its own; the video comes through the phone's own downloader (modules/downloads) into its own folder, a
+ * documents as JSON, each download's extras (its playback info, Skip intro's segments, text subtitles, pictures, seek
+ * previews) in a folder of its own; the video comes through the phone's own downloader (modules/downloads) into its own folder, a
  * server conversion while ffmpeg writes it. While the app is open a runner moves each one along: asking the server for
  * the conversion, following the transfer (one progress bar: the film on the phone), saving the extras. It also checks
  * now and then whether the server's files changed since they were downloaded (outdated).
@@ -159,6 +161,13 @@ export function savedSegments(d: Download): Schemas['MediaSegmentsInfo'] | null 
 export function savedImage(d: Download, name: 'image' | 'poster'): string | null {
   const file = new File(folderOf(d), `${name}.jpg`);
   return file.exists ? file.uri : null;
+}
+
+/** A download's seek previews (and where the picture is inside black bars), saved beside it: each sheet's file by its path. */
+export function savedPreviews(d: Download): { info: Trickplay; files: ReadonlyMap<string, string> } | null {
+  const info = readJson<Trickplay>(new File(folderOf(d), 'previews.json'));
+  if (!info) return null;
+  return { info, files: new Map(sheetFiles(d.fileId, info).map(({ path, name }) => [path, new File(folderOf(d), name).uri])) };
 }
 
 /** A DVD's subtitles saved beside its download: the units of one of its streams and the title's palette. */
@@ -587,6 +596,8 @@ async function tick() {
       dropStillAsPoster(d);
       if (!savedImage(d, 'image') || (d.seriesId && !savedImage(d, 'poster'))) void savePictures(d);
     }
+    const without = mine().filter(wantsPreviews);
+    if (without.length) void addPreviews(without);
     for (const d of mine().filter((x) => x.state === 'queued')) await begin(d);
     const moving = mine().filter((x) => x.state === 'downloading');
     if (moving.length) {
@@ -710,6 +721,38 @@ async function savePictures(d: Download) {
   if (poster && (await saveInto(d, imagePath(poster, 342), 'poster.jpg'))) set([...state.list]);
 }
 
+/**
+ * Saves a download's seek previews, once the server has made them all; they also say where the picture is inside black
+ * bars. The list of them is written last, so there are only whole ones. False when the server didn't answer.
+ */
+async function savePreviews(d: Download): Promise<boolean> {
+  try {
+    const { data: info, response } = await fetchClient.GET('/api/files/{id}/trickplay', { params: { path: { id: d.fileId } } });
+    if (!info) return response.status < 500;
+    if (!info.count || info.count < info.total) return true;
+    for (const { path, name } of sheetFiles(d.fileId, info)) if (!(await saveInto(d, path, name))) return false;
+    new File(folderOf(d), 'previews.json').writeSync(JSON.stringify(info));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Finished downloads whose previews were asked for since the app started. */
+const previewsAsked = new Set<string>();
+const wantsPreviews = (d: Download) => d.state === 'done' && !d.outdated && !previewsAsked.has(d.key) && serverReachable();
+
+/** Previews missing (an earlier app's download, or the server wasn't done): once a start, one download after another. */
+async function addPreviews(list: Download[]) {
+  for (const d of list) previewsAsked.add(d.key);
+  for (const d of list) {
+    if (savedPreviews(d) || (await savePreviews(d))) continue;
+    if (await checkReachable()) continue;
+    for (const x of list) previewsAsked.delete(x.key); // asked again when the server is back
+    return;
+  }
+}
+
 async function finish(d: Download) {
   if (!transfers) return;
   const folder = folderOf(d);
@@ -764,6 +807,7 @@ async function finish(d: Download) {
     .catch(() => undefined);
   if (segments?.data) new File(folder, 'segments.json').writeSync(JSON.stringify(segments.data));
   await savePictures(d);
+  await savePreviews(d);
   if (d.job) await fetchClient.DELETE('/api/downloads/{download}', { params: { path: { download: d.job } } }).catch(() => undefined);
   try {
     transfers.forget(d.key);
@@ -827,7 +871,7 @@ export function startDownloads() {
   if (!transfers || timer) return;
   timer = setInterval(() => {
     // Also until each download's pictures were looked at (the first tick may come before the sign-in is read).
-    if (AppState.currentState === 'active' && state.list.some((d) => isActive(d) || (d.discState && !d.discState.sent) || !picturesChecked.has(d.key))) void tick();
+    if (AppState.currentState === 'active' && state.list.some((d) => isActive(d) || (d.discState && !d.discState.sent) || !picturesChecked.has(d.key) || wantsPreviews(d))) void tick();
   }, 1000);
   AppState.addEventListener('change', (next) => next === 'active' && void tick());
   void tick();

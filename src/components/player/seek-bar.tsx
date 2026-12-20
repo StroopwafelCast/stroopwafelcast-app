@@ -12,7 +12,7 @@ const THUMB_WIDTH = 160;
 /** Seek previews: the thumbnail for a moment (a path on the server), and a source for a sheet's path. */
 export type Preview = {
   at: (seconds: number) => Thumbnail | null;
-  source: (path: string) => { uri: string; headers: Record<string, string> };
+  source: (path: string) => { uri: string; headers?: Record<string, string> };
   /** Sheets ready to show (prefetched): a thumbnail shows only then, never a blank box. */
   loaded: ReadonlySet<string>;
 };
@@ -89,7 +89,7 @@ function Tip({ time, duration, width, preview }: { time: number; duration: numbe
 }
 
 /** One thumbnail out of its sheet: the sheet scaled and moved behind a window the thumbnail's size. */
-function Picture({ thumb, source }: { thumb: Thumbnail; source: { uri: string; headers: Record<string, string> } }) {
+function Picture({ thumb, source }: { thumb: Thumbnail; source: { uri: string; headers?: Record<string, string> } }) {
   const scale = THUMB_WIDTH / thumb.width;
   return (
     <View style={{ width: THUMB_WIDTH, height: thumb.height * scale, overflow: 'hidden' }} testID="seek-preview">

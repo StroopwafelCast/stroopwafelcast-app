@@ -29,8 +29,9 @@ run → Artifacts). Both install on a phone that allows apps from unknown source
   progress on the Lock Screen. A tap on the progress opens the Downloads tab. Before iOS 26 it runs while the app is
   open. When iOS or the person stops it, it goes on when the app opens. At the end it makes a normal MP4 of the file,
   because AVPlayer does not open every fragmented HEVC film. Test it with `swift test --package-path
-  modules/downloads/ios`, as CI does. Each download keeps its file's version: one that matches the server's plays
-  instead of streaming, an outdated one can be updated. The server's side: its `docs/downloads.md`.
+  modules/downloads/ios`, as CI does. Seek previews and the place of black bars are saved with the download. Each
+  download keeps its file's version: one that matches the server's plays instead of streaming, an outdated one can be
+  updated. The server's side: its `docs/downloads.md`.
 
 ## Roadmap
 
