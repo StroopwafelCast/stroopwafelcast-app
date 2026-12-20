@@ -140,6 +140,9 @@ jobs:
       - run: npm ci
       - run: xcodebuild -version
 
+      - name: Native tests
+        run: swift test --package-path modules/downloads/ios
+
       - name: Signing
         if: env.TESTFLIGHT == 'true'
         env:

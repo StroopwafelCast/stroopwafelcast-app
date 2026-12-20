@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule } from 'expo-modules-core';
+import type { VideoPlayer } from 'expo-video';
 
 export type TransferStatus = 'waiting' | 'running' | 'done' | 'failed';
 
@@ -9,7 +10,7 @@ export type TransferWait = 'server' | 'wifi' | 'network';
 export type TransferCode = 'gone' | 'auth' | 'space' | 'failed';
 
 /**
- * Where a transfer is (the phone's own downloader, modules/downloads/android): bytes and total of the server's file
+ * Where a transfer is (the phone's own downloader, modules/downloads): bytes and total of the server's file
  * (total -1 while unknown), seconds of film on the phone (a conversion fetched while it's written), the finished file.
  */
 export type Transfer = {
@@ -58,7 +59,11 @@ type Native = {
   /** Stops downloads an earlier version of the app gave Android's DownloadManager. */
   cancelLegacy(ids: number[]): number;
   delete(fileName: string): boolean;
+  /** iPhone only: plays the file's audio track at this place (expo-video can't tell two in one language apart). */
+  selectAudio?(player: VideoPlayer, place: number): Promise<boolean>;
+  /** iPhone only: leaves a folder (a plain path) out of the phone's backup. */
+  keepOutOfBackup?(path: string): void;
 };
 
-/** The phone's downloader; null where the module isn't built in (iOS for now): no downloads there. */
+/** The phone's downloader; null where the module isn't built in: no downloads there. */
 export const transfers: Native | null = requireOptionalNativeModule<Native>('Downloads');

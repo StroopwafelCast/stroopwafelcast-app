@@ -43,7 +43,7 @@ import { session } from './session';
  * now and then whether the server's files changed since they were downloaded (outdated).
  */
 
-/** Whether downloads work on this phone (the native module is Android's for now). */
+/** Whether downloads work on this phone (the native module is built in). */
 export const downloadsAvailable = transfers != null;
 
 const LIST = 'downloads.json';
@@ -90,10 +90,26 @@ function load() {
         // Gone already.
       }
     }
-    state = { loaded: true, list: list.map(upgraded) };
+    state = { loaded: true, list: list.map(upgraded).filter((d) => !lostVideo(d)) };
   } catch {
     state = { loaded: true, list: [] };
   }
+}
+
+/**
+ * A finished download's video (a plain path). An iPhone moves the app's folder with an update, so there it's looked up
+ * each time, not kept.
+ */
+export function videoPath(d: Download): string | null {
+  if (Platform.OS === 'ios' && transfers) return d.path ? `${transfers.folder()}/${fileName(d)}` : null;
+  return d.path ?? null;
+}
+
+/** An iPhone's backup has the list but not the videos: after it's put back, finished ones without theirs go. */
+function lostVideo(d: Download): boolean {
+  if (Platform.OS !== 'ios' || d.state !== 'done') return false;
+  const path = videoPath(d);
+  return !path || !new File(`file://${path}`).exists;
 }
 
 export function useDownloads(): Download[] {
@@ -423,6 +439,7 @@ export function addDownloads(items: ToDownload[], quality: DownloadQuality, mobi
     try {
       const folder = folderOf(d);
       folder.create({ intermediates: true, idempotent: true });
+      transfers.keepOutOfBackup?.(decodeURI(root().uri.replace(/^file:\/\//, '')));
       new File(folder, 'info.json').writeSync(JSON.stringify(info));
     } catch {
       problems.push(`${info.title}: there’s no room on this phone.`);

@@ -21,7 +21,7 @@ import { autoStart, useAutoQuality } from '@/components/player/use-auto-quality'
 import { useTapSeek } from '@/components/player/use-tap-seek';
 import { Button, ErrorText, Loading } from '@/components/ui';
 import type { Download } from '@/lib/download-state';
-import { savedSegments } from '@/lib/downloads';
+import { savedSegments, videoPath } from '@/lib/downloads';
 import { reportProgress } from '@/lib/watch-sync';
 import { frameRect } from '@/lib/disc/picture-rect';
 import { useFeature } from '@/lib/features';
@@ -39,6 +39,7 @@ import {
   usable,
 } from '@/lib/subtitle-choice';
 import { colors, radius, space, text } from '@/theme';
+import { transfers } from '../../../modules/downloads';
 import { mediaCapabilities } from '../../../modules/media-caps';
 
 /** Without data this long, the next method is tried. */
@@ -76,7 +77,8 @@ function setTime(player: VideoPlayer, seconds: number) {
 }
 
 /** A track of the file itself (a download's): picked by its place among the file's audio tracks. */
-function setAudioTrack(player: VideoPlayer, place: number): boolean {
+async function setAudioTrack(player: VideoPlayer, place: number): Promise<boolean> {
+  if (transfers?.selectAudio) return transfers.selectAudio(player, place).catch(() => false);
   const track = player.availableAudioTracks[place];
   if (!track) return false;
   player.audioTrack = track;
@@ -322,7 +324,8 @@ export function Player({
     };
     const load = async () => {
       const metadata = { title: info.title };
-      if (local?.path) return player.replaceAsync({ uri: `file://${local.path}`, contentType: 'progressive', metadata });
+      const path = local && videoPath(local);
+      if (path) return player.replaceAsync({ uri: `file://${path}`, contentType: 'progressive', metadata });
       if (needsKeyframe(method) && start > 0) {
         const { data } = await fetchClient.GET('/api/files/{id}/keyframe', {
           params: { path: { id: info.fileId }, query: { t: start } },
@@ -648,7 +651,7 @@ export function Player({
               onSelect: (key) => {
                 if (!local) return change({ audioIndex: Number(key) });
                 const i = info.audio.findIndex((a) => String(a.index) === key);
-                if (setAudioTrack(player, i)) setLocalAudio(i);
+                void setAudioTrack(player, i).then((on) => on && setLocalAudio(i));
               },
             },
           ]
