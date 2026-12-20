@@ -35,6 +35,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     config: { usesNonExemptEncryption: false },
     infoPlist: {
       NSLocalNetworkUsageDescription: 'Allow $(PRODUCT_NAME) to find and play from your server at home',
+      // Downloads go on in the background (modules/downloads/ios/Downloader.swift): each task has a name of its own.
+      BGTaskSchedulerPermittedIdentifiers: ['$(PRODUCT_BUNDLE_IDENTIFIER).downloads.*'],
       // Everything the screens may ask for: iOS turns the player to landscape only when it's listed here. The other
       // screens keep themselves upright (src/app/_layout.tsx).
       UISupportedInterfaceOrientations: [

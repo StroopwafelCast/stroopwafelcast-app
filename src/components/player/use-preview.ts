@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { $api, serverHeaders, serverUrl } from '@/api/client';
 import { useFeature } from '@/lib/features';
 import type { PictureArea } from '@/lib/disc/picture-rect';
+import type { Download } from '@/lib/download-state';
+import { savedPreviews } from '@/lib/downloads';
 import { sheetPath, sheetsMade, tileAt } from '@/lib/trickplay';
 import type { Preview } from './seek-bar';
 
@@ -11,13 +13,15 @@ import type { Preview } from './seek-bar';
  * A video's seek previews, when the server has made any: asked again every 15 s while they're being made (asking moves
  * the video to the front of the server's pass). Its sheets are fetched ahead, so a thumbnail shows as soon as it's asked
  * for. No content: it gets none. `picture`: where the picture is inside black bars, from servers that say so.
+ * `local`: a download plays with the previews saved beside it, so also without the server.
  */
-export function usePreview(fileId: string, enabled = true): (Preview & { picture: PictureArea | null }) | undefined {
+export function usePreview(fileId: string, enabled = true, local?: Download): (Preview & { picture: PictureArea | null }) | undefined {
+  const [saved] = useState(() => (local && enabled ? savedPreviews(local) : null));
   const query = $api.useQuery(
     'get',
     '/api/files/{id}/trickplay',
     { params: { path: { id: fileId } } },
-    { retry: false, enabled, refetchInterval: (q) => (q.state.data && q.state.data.count < q.state.data.total ? 15_000 : false) },
+    { retry: false, enabled: enabled && !saved, refetchInterval: (q) => (q.state.data && q.state.data.count < q.state.data.total ? 15_000 : false) },
   );
   const info = query.data;
   const areas = useFeature('picture-area');
@@ -37,7 +41,14 @@ export function usePreview(fileId: string, enabled = true): (Preview & { picture
   }, [fileId, info]);
   return useMemo(
     () =>
-      info
+      saved
+        ? {
+            at: (seconds: number) => tileAt(fileId, saved.info, seconds),
+            source: (path: string) => ({ uri: saved.files.get(path) ?? '' }),
+            loaded: new Set(saved.files.keys()),
+            picture: saved.info.picture ?? null,
+          }
+        : info
         ? {
             at: (seconds: number) => tileAt(fileId, info, seconds),
             source: (path: string) => ({ uri: serverUrl(path), headers: serverHeaders() }),
@@ -45,6 +56,6 @@ export function usePreview(fileId: string, enabled = true): (Preview & { picture
             picture: areas ? info.picture : null,
           }
         : undefined,
-    [fileId, info, loaded, areas],
+    [fileId, saved, info, loaded, areas],
   );
 }

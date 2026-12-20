@@ -1,6 +1,10 @@
 {
-  "platforms": ["android"],
+  "platforms": ["android", "apple"],
   "android": {
     "modules": ["org.stroopwafelcast.downloads.DownloadsModule"]
+  },
+  "apple": {
+    "modules": ["DownloadsModule"],
+    "appDelegateSubscribers": ["TaskTapSubscriber"]
   }
 }

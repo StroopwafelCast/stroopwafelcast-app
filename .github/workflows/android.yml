@@ -199,6 +199,11 @@ jobs:
             -destination 'generic/platform=iOS' -derivedDataPath build -archivePath build/StroopwafelCast.xcarchive archive \
             | xcbeautify --renderer github-actions
 
+      # Also when the build failed, so one run shows both; a failure here stops the upload.
+      - name: Native tests
+        if: ${{ !cancelled() }}
+        run: swift test --package-path modules/downloads/ios
+
       - name: Upload to TestFlight
         if: env.TESTFLIGHT == 'true'
         working-directory: ios

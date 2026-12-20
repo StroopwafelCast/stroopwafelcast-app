@@ -9,6 +9,7 @@ import { $api } from '@/api/client';
 import { Failure, Player } from '@/components/player/player';
 import { Loading } from '@/components/ui';
 import { finishedDownload, savedInfo, sawVersion } from '@/lib/downloads';
+import { useServerReachable } from '@/lib/reachable';
 
 export default function PlayRoute() {
   // [title]: one of a DVD's titles ("1:3", its extras); the main title (the film) when left out.
@@ -28,7 +29,8 @@ export default function PlayRoute() {
   const fresh = info.isSuccess && info.isFetchedAfterMount;
   const serverVersion = fresh ? ((info.data.version as string | undefined) ?? null) : undefined;
   // Offline, the query waits for the network (paused) rather than failing.
-  const unreachable = info.isError || info.fetchStatus === 'paused';
+  const reachable = useServerReachable();
+  const unreachable = info.isError || info.fetchStatus === 'paused' || !reachable;
   useEffect(() => {
     if (local && serverVersion !== undefined) sawVersion(local.key, serverVersion);
   }, [local, serverVersion]);

@@ -24,8 +24,14 @@ run → Artifacts). Both install on a phone that allows apps from unknown source
   data transfer job (Android 14 and later) or a WorkManager worker (before that). A server conversion is fetched while
   ffmpeg writes it, with one progress bar (the film on the phone); the phone leaves a gap after the file's header and
   writes the seek index into it at the end (`Mp4Walker`, tested with `./gradlew :downloads:testDebugUnitTest` in
-  `android/`, as CI does). Each download keeps its file's version: one that matches the server's plays instead of
-  streaming, an outdated one can be updated. The server's side: its `docs/downloads.md`.
+  `android/`, as CI does). **On the iPhone** the same downloader is in Swift (`modules/downloads/ios`). On iOS 26 and
+  later it runs in a continued processing task: it goes on in the background and with the phone locked, with its
+  progress on the Lock Screen. A tap on the progress opens the Downloads tab. Before iOS 26 it runs while the app is
+  open. When iOS or the person stops it, it goes on when the app opens. At the end it makes a normal MP4 of the file,
+  because AVPlayer does not open every fragmented HEVC film. Test it with `swift test --package-path
+  modules/downloads/ios`, as CI does. Seek previews and the place of black bars are saved with the download. Each
+  download keeps its file's version: one that matches the server's plays instead of streaming, an outdated one can be
+  updated. The server's side: its `docs/downloads.md`.
 
 ## Roadmap
 
@@ -81,8 +87,8 @@ An emulator reaches the computer it runs on at `10.0.2.2`, so a server there is 
 
 **iPhone:** for testing only. CI builds the app on a macOS runner and uploads it to TestFlight on each push to `dev` and
 on each manual run (Actions → App → Run workflow). Pull requests build it without signing, which shows if it builds. An
-iPhone build does not contain the Android-only modules (`modules/`). Thus, it has no downloads, and what it plays is a
-fixed list (`modules/media-caps`). Converted films play there only from a server with the feature `hls-streams`. Android
+iPhone build does not contain the Android-only module `modules/media-caps`. Thus, what it plays is a fixed list
+(`modules/media-caps/index.ts`). Converted films play there only from a server with the feature `hls-streams`. Android
 plays them also from an older server, but each seek then waits for a new stream.
 
 ## Signing

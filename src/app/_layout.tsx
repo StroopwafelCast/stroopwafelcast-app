@@ -8,6 +8,7 @@ import { AppState } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import { DeviceNotices } from '@/components/device-notices';
+import { TaskTap } from '@/components/task-tap';
 import { startDownloads } from '@/lib/downloads';
 import { appTooOld } from '@/lib/features';
 import { watch as watchNetwork } from '@/lib/network';
@@ -97,6 +98,7 @@ export default function RootLayout() {
           </Stack.Protected>
         </Stack>
         {!!server && !!token && !oldApp && <DeviceNotices />}
+        {!!server && !!token && !oldApp && <TaskTap />}
       </ThemeProvider>
     </QueryClientProvider>
   );
