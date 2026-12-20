@@ -100,6 +100,10 @@ Release builds are signed with the app's key when `STROOPWAFELCAST_KEYSTORE` nam
 `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_PASSWORD`, on pushes only. An APK signed with another key doesn't install
 over this one: Android asks to remove the app first, which loses its sign-in.
 
+**Google Play:** pushes and manual runs also keep an Android App Bundle (Actions → App → the run → Artifacts, the one
+that ends in `-aab`). It has the same key. In Play App Signing, this key is also the app signing key. Thus, an APK from
+GitHub and the app from Play install over each other.
+
 The iPhone app needs these secrets, and CI builds it without signing when they are not there:
 
 - `IOS_DISTRIBUTION_P12` (base64) and `IOS_DISTRIBUTION_PASSWORD`: the Apple Distribution certificate with its private
