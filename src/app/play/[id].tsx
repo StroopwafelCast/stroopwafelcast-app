@@ -12,8 +12,8 @@ import { finishedDownload, savedInfo, sawVersion } from '@/lib/downloads';
 import { useServerReachable } from '@/lib/reachable';
 
 export default function PlayRoute() {
-  // [title]: one of a DVD's titles ("1:3", its extras); the main title (the film) when left out.
-  const { id, t, title } = useLocalSearchParams<{ id: string; t?: string; title?: string }>();
+  // [title]: one of a disc's extras (a DVD's "1:3", a Blu-ray's "0:121"), on the file [file]; the film when left out.
+  const { id, t, title, file } = useLocalSearchParams<{ id: string; t?: string; title?: string; file?: string }>();
   // A downloaded item plays from the phone, with what was saved beside it, online too, unless the server has a newer
   // version of the file (outdated) and can be reached. The server's playback info is still asked for: with a download
   // of the same version it brings Up next, and it tells whether the download is outdated.
@@ -22,7 +22,7 @@ export default function PlayRoute() {
   const info = $api.useQuery(
     'get',
     '/api/items/{id}/playback',
-    { params: { path: { id }, query: title ? { title } : undefined } },
+    { params: { path: { id }, query: title ? { title, ...(file && { fileId: file }) } : undefined } },
     { staleTime: 0, retry: localInfo ? false : 3 },
   );
   // Only what the server says now counts (not a copy cached from earlier); a server older than versions leaves it out.

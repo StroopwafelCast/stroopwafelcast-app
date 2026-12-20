@@ -22,6 +22,12 @@ describe('streamPath', () => {
     ).toBe(`/api/files/${file}/remux?session=s1&video=transcode&quality=720&burn=e4`);
   });
 
+  it('asks for a Blu-ray’s extra in a copy too', () => {
+    expect(streamPath(file, 'remux', { session: 's1', start: 4, title: '0:121' })).toBe(
+      `/api/files/${file}/remux?session=s1&start=4&title=0%3A121`,
+    );
+  });
+
   it('asks for a DVD’s title, and its angle past the first', () => {
     expect(streamPath(file, 'transcode', { session: 's1', quality: '480', title: '1:3', angle: 1 })).toBe(
       `/api/files/${file}/remux?session=s1&video=transcode&quality=480&title=1%3A3`,

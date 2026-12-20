@@ -6,11 +6,12 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { $api, type ItemDetail, type ItemSummary } from '@/api/client';
+import { $api, type ItemDetail, type ItemSummary, type Schemas, serverHeaders, serverUrl } from '@/api/client';
 import { Row, ThumbCard, TitleCard } from '@/components/cards';
 import { DownloadMark, GroupDownload, ItemDownload, useCanDownload } from '@/components/download-button';
 import { BackButton } from '@/components/top-bar';
 import { Button, EdgeProgress, Failed, Loading, Muted, ProgressBar } from '@/components/ui';
+import { useFeature } from '@/lib/features';
 import { clock, episodeLabel, runtime, ticksToSeconds } from '@/lib/format';
 import { imageSource } from '@/lib/images';
 import { colors, radius, space, text } from '@/theme';
@@ -212,14 +213,15 @@ export default function ItemPage() {
   );
 }
 
-type Extra = { kind: 'item'; item: ItemSummary } | { kind: 'disc'; title: string; number: number; duration: number };
+type Extra = { kind: 'item'; item: ItemSummary } | ({ kind: 'disc' } & Schemas['DiscExtraResponse']);
 
 /**
- * The item's extras, and for a film on a DVD the disc's other titles ("Title 3"): like any extra, they play from the
- * start and keep no resume point.
+ * The item's extras, and for a film on a disc the disc's other videos ("Title 3"): like any extra, they play from the
+ * start and keep no resume point. Older servers list only a DVD's, without pictures (the film's backdrop then).
  */
 function Extras({ item }: { item: ItemDetail }) {
-  const disc = item.files.find((f) => f.disc && !f.isMissing);
+  const pictures = useFeature('disc-extras');
+  const disc = item.files.find((f) => (f.disc || (pictures && f.container === 'bluray')) && !f.isMissing);
   const titles = $api.useQuery(
     'get',
     '/api/discs/{fileId}/extras',
@@ -243,8 +245,9 @@ function Extras({ item }: { item: ItemDetail }) {
             title={`Title ${e.number}`}
             sub={clock(e.duration)}
             image={item.backdrop}
+            source={pictures ? { uri: serverUrl(e.picture), headers: serverHeaders(), cacheKey: e.picture } : undefined}
             width={180}
-            onPress={() => router.push({ pathname: '/play/[id]', params: { id: item.id, title: e.title } })}
+            onPress={() => router.push({ pathname: '/play/[id]', params: { id: item.id, title: e.title, file: disc?.id } })}
           />
         )
       }
