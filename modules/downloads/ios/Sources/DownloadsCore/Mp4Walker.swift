@@ -64,14 +64,29 @@ final class Mp4Walker {
     self.file = file
   }
 
-  /// Reads back the first `length` bytes of the phone's file, to carry on writing after them.
+  /**
+   * Reads back the first `length` bytes of the phone's file, to carry on writing after them: only the headers. The film
+   * itself is gigabytes, and reading that kept all of it in memory until iOS ended the app.
+   */
   init(replaying file: FileHandle, length: Int64) throws {
     self.file = file
     replaying = true
-    try file.seek(toOffset: 0)
+    guard try file.seekToEnd() >= UInt64(length) else { throw Broken("The file is too short") }
     while bytes < length {
-      guard let data = try file.read(upToCount: Int(min(1 << 20, length - bytes))), !data.isEmpty else { throw Broken("The file is too short") }
-      try feed(data)
+      if remaining > 0, box == nil {
+        let skipped = min(remaining, length - bytes)
+        bytes += skipped
+        remaining -= skipped
+        if remaining == 0 { try endBox() }
+        continue
+      }
+      // The rest of a box that is read whole, or of a box's header (8 bytes, or 16 for a 64-bit size).
+      let wanted = remaining > 0 ? remaining : Int64((header.count < 8 ? 8 : 16) - header.count)
+      try autoreleasepool {
+        try file.seek(toOffset: UInt64(bytes))
+        guard let data = try file.read(upToCount: Int(min(wanted, length - bytes))), !data.isEmpty else { throw Broken("The file is too short") }
+        try feed(data)
+      }
     }
     replaying = false
   }
@@ -229,8 +244,10 @@ final class Mp4Walker {
     try file.write(contentsOf: Data(plainMoov()))
     try file.synchronize()
     for at in headers {
-      try file.seek(toOffset: UInt64(at + 4))
-      try file.write(contentsOf: Data("free".utf8))
+      try autoreleasepool {
+        try file.seek(toOffset: UInt64(at + 4))
+        try file.write(contentsOf: Data("free".utf8))
+      }
     }
   }
 
@@ -390,6 +407,11 @@ final class Mp4Walker {
     return b + Array(type.utf8) + content
   }
 }
+
+#if !canImport(ObjectiveC)
+/// Only Apple's systems keep objects until a pool ends; the tests also run on Linux.
+func autoreleasepool<T>(invoking body: () throws -> T) rethrows -> T { try body() }
+#endif
 
 /// Big-endian numbers and the boxes in a box.
 extension [UInt8] {

@@ -391,7 +391,7 @@ private final class Http: NSObject, URLSessionDataDelegate, @unchecked Sendable 
 
   func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
     guard problem == nil, !refused else { return }
-    do { try onData?(data, status) } catch {
+    do { try autoreleasepool { try onData?(data, status) } } catch {
       problem = error
       dataTask.cancel()
     }
