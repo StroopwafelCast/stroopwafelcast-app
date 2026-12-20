@@ -21,7 +21,7 @@ export type StreamOptions = {
   quality?: string;
   /** A picture subtitle's key, drawn into the transcode. */
   burn?: string | null;
-  /** A DVD's title ("1:3", title set and program chain): the main title when left out. */
+  /** A disc's title (a DVD's "1:3", title set and program chain; a Blu-ray's "0:121", its playlist): the film when left out. */
   title?: string | null;
   /** A DVD title's angle (1–9) in its angle blocks. */
   angle?: number;
@@ -38,7 +38,7 @@ export function streamQuery(method: Method, { start = 0, session, audio, box, qu
     ...(transcode && { video: 'transcode' }),
     ...(transcode && (quality ? { quality } : box && { box: `${Math.round(box.width)}x${Math.round(box.height)}` })),
     ...(transcode && burn && { burn }),
-    ...(transcode && title && { title }),
+    ...(title && { title }),
     ...(transcode && title && angle && angle > 1 && { angle }),
   };
 }

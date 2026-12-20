@@ -158,6 +158,8 @@ export function Player({
       : (info.audio.find((a) => a.isDefault) ?? info.audio[0])?.index) ?? null;
   // A DVD's title: transcoded from the disc, its own subtitles drawn by the app.
   const disc = info.disc ?? null;
+  // A Blu-ray's video besides the film: it plays like a file, with this title on every request.
+  const blurayTitle = (useFeature('disc-extras') && info.blurayTitle) || undefined;
   // Picture subtitles (PGS, DVD) the app draws itself when the server sends them as pictures; a download draws the ones
   // saved beside it.
   const serverPictures = useFeature('picture-subtitles');
@@ -311,7 +313,7 @@ export function Player({
       box,
       quality: sizeOf(attempt) === 'auto' ? undefined : sizeOf(attempt),
       burn: attempt.burn,
-      title: disc?.title,
+      title: disc?.title ?? blurayTitle,
       angle: attempt.angle,
     });
     let cancelled = false;
@@ -328,7 +330,7 @@ export function Player({
       if (path) return player.replaceAsync({ uri: `file://${path}`, contentType: 'progressive', metadata });
       if (needsKeyframe(method) && start > 0) {
         const { data } = await fetchClient.GET('/api/files/{id}/keyframe', {
-          params: { path: { id: info.fileId }, query: { t: start } },
+          params: { path: { id: info.fileId }, query: { t: start, ...(blurayTitle && { title: blurayTitle }) } },
           signal: stop.signal,
         });
         if (cancelled) return;
@@ -401,7 +403,7 @@ export function Player({
   // has been reported nothing more is sent, so a late report can't bring the resume point back.
   const ended = useRef(false);
   // A disc's other titles (its extras) keep no resume point: only its main title is the film.
-  const reportsProgress = playing ? playing.reportProgress : !disc || disc.isMain;
+  const reportsProgress = playing ? playing.reportProgress : !blurayTitle && (!disc || disc.isMain);
   const report = useCallback(
     async (end = false) => {
       if (!reportsProgress || ended.current || (positionRef.current < 1 && !end)) return;
@@ -513,10 +515,11 @@ export function Player({
   const pictures = usePictureUnits({
     fileId: info.fileId,
     trackKey: subtitleTrack && !subtitleTrack.text ? subtitleTrack.key : null,
+    title: blurayTitle,
     local,
   });
-  // A disc's previews are of its main title.
-  const preview = usePreview(info.fileId, !disc || disc.isMain, local);
+  // A disc's previews are of its film.
+  const preview = usePreview(info.fileId, !blurayTitle && (!disc || disc.isMain), local);
   const discUnits = useDiscUnits({
     fileId: info.fileId,
     title: disc?.title ?? '',

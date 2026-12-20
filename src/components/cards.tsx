@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
+import { Image, type ImageSource } from 'expo-image';
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -19,12 +19,15 @@ export function openItem(item: { id: string }) {
 
 function Picture({
   image,
+  source,
   width,
   ratio,
   label,
   children,
 }: {
   image?: ImageRef | null;
+  /** A picture that isn't one of the server's images, shown over it. */
+  source?: ImageSource;
   width: number;
   ratio: number;
   label: string;
@@ -39,6 +42,7 @@ function Picture({
           {label}
         </Text>
       )}
+      {source && <Image source={source} style={StyleSheet.absoluteFill} contentFit="cover" transition={0} />}
       {children}
     </View>
   );
@@ -112,23 +116,25 @@ export function ThumbCard({
 }
 
 /** A titled row that scrolls sideways. */
-/** A card for something that isn't an item of its own (a DVD's other titles): a picture, a title and a line under it. */
+/** A card for something that isn't an item of its own (a disc's extras): a picture, a title and a line under it. */
 export function TitleCard({
   title,
   sub,
   image,
+  source,
   width = THUMB_WIDTH,
   onPress,
 }: {
   title: string;
   sub?: string;
   image?: ImageRef | null;
+  source?: ImageSource;
   width?: number;
   onPress: () => void;
 }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [{ width }, pressed && styles.pressed]} accessibilityLabel={`Play ${title}`}>
-      <Picture image={image} width={width} ratio={16 / 9} label={title} />
+      <Picture image={image} source={source} width={width} ratio={16 / 9} label={title} />
       <Text style={styles.title} numberOfLines={1}>
         {title}
       </Text>

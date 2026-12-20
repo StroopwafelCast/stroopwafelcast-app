@@ -32,7 +32,18 @@ const NONE: PictureUnits = {
  * the next at once after a page with pictures, else in 5 s while the server is still reading them out of the file. A
  * download's were saved beside it. Null `trackKey`: nothing.
  */
-export function usePictureUnits({ fileId, trackKey, local }: { fileId: string; trackKey: string | null; local?: Download }): PictureUnits {
+export function usePictureUnits({
+  fileId,
+  trackKey,
+  title,
+  local,
+}: {
+  fileId: string;
+  trackKey: string | null;
+  /** A Blu-ray's video besides the film. */
+  title?: string;
+  local?: Download;
+}): PictureUnits {
   const saved = useMemo(() => {
     if (!local || !trackKey) return null;
     return (
@@ -56,7 +67,7 @@ export function usePictureUnits({ fileId, trackKey, local }: { fileId: string; t
         .GET('/api/files/{id}/subtitles/{key}/pictures', {
           params: {
             path: { id: fileId, key: trackKey },
-            query: { offset: next },
+            query: { offset: next, ...(title && { title }) },
           },
         })
         .catch(() => ({ data: undefined, error: undefined }));
@@ -87,7 +98,7 @@ export function usePictureUnits({ fileId, trackKey, local }: { fileId: string; t
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [fileId, trackKey, local]);
+  }, [fileId, trackKey, title, local]);
   if (saved) return saved;
   return read.key === trackKey ? read : NONE;
 }
