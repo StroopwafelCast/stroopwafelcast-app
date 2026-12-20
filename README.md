@@ -26,10 +26,11 @@ run → Artifacts). Both install on a phone that allows apps from unknown source
   writes the seek index into it at the end (`Mp4Walker`, tested with `./gradlew :downloads:testDebugUnitTest` in
   `android/`, as CI does). **On the iPhone** the same downloader is in Swift (`modules/downloads/ios`). On iOS 26 and
   later it runs in a continued processing task: it goes on in the background and with the phone locked, with its
-  progress on the Lock Screen. Before iOS 26 it runs while the app is open. When iOS or the person stops it, it goes on
-  when the app opens. At the end it makes a normal MP4 of the file, because AVPlayer does not open every fragmented HEVC
-  film. Test it with `swift test --package-path modules/downloads/ios`, as CI does. Each download keeps its file's version: one that matches the server's plays instead of
-  streaming, an outdated one can be updated. The server's side: its `docs/downloads.md`.
+  progress on the Lock Screen. A tap on the progress opens the Downloads tab. Before iOS 26 it runs while the app is
+  open. When iOS or the person stops it, it goes on when the app opens. At the end it makes a normal MP4 of the file,
+  because AVPlayer does not open every fragmented HEVC film. Test it with `swift test --package-path
+  modules/downloads/ios`, as CI does. Each download keeps its file's version: one that matches the server's plays
+  instead of streaming, an outdated one can be updated. The server's side: its `docs/downloads.md`.
 
 ## Roadmap
 

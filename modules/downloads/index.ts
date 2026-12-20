@@ -63,6 +63,10 @@ type Native = {
   selectAudio?(player: VideoPlayer, place: number): Promise<boolean>;
   /** iPhone only: leaves a folder (a plain path) out of the phone's backup. */
   keepOutOfBackup?(path: string): void;
+  /** iPhone only: whether the download's progress was tapped (Lock Screen, Dynamic Island) since this was last asked. */
+  takeTaskTap?(): boolean;
+  /** iPhone only: such a tap with the app running. */
+  addListener?(event: 'onTaskTap', listener: () => void): { remove(): void };
 };
 
 /** The phone's downloader; null where the module isn't built in: no downloads there. */

@@ -4,6 +4,7 @@
     "modules": ["org.stroopwafelcast.downloads.DownloadsModule"]
   },
   "apple": {
-    "modules": ["DownloadsModule"]
+    "modules": ["DownloadsModule"],
+    "appDelegateSubscribers": ["TaskTapSubscriber"]
   }
 }

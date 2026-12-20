@@ -33,6 +33,7 @@ struct TransferInfo: Record {
 /// The phone's own downloader (src/lib/downloads.ts), with the same functions as Android's DownloadsModule.kt.
 public final class DownloadsModule: Module {
   private let downloader = Downloader.shared
+  private var tapObserver: NSObjectProtocol?
 
   private func safeName(_ name: String) throws -> String {
     if name.isEmpty || name.contains("/") || name.contains("..") {
@@ -47,6 +48,21 @@ public final class DownloadsModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("Downloads")
+
+    Events("onTaskTap")
+
+    OnStartObserving("onTaskTap") {
+      self.tapObserver = NotificationCenter.default.addObserver(forName: TaskTap.notification, object: nil, queue: nil) { [weak self] _ in
+        self?.sendEvent("onTaskTap")
+      }
+    }
+
+    OnStopObserving("onTaskTap") {
+      if let observer = self.tapObserver { NotificationCenter.default.removeObserver(observer) }
+      self.tapObserver = nil
+    }
+
+    Function("takeTaskTap") { TaskTap.shared.take() }
 
     OnCreate {
       // Carry on with what was going when the app was closed.
