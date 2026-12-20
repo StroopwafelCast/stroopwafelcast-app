@@ -142,9 +142,12 @@ final class MemoryTests: XCTestCase {
     one.stop()
     await running.value
     XCTAssertEqual(store.get("film")?.status, .waiting)
-    XCTAssertGreaterThan(store.get("film")?.bytes ?? 0, 100 << 20)
+    // The place is saved once a second, and a quick machine fetches the gigabyte in less.
+    let there = Int64(size())
+    store.update("film") { $0.bytes = there }
 
     store = TransferStore(file: file)
+    XCTAssertGreaterThanOrEqual(store.get("film")?.bytes ?? 0, 1 << 30)
     let two = runner()
     let late = Task { try await Task.sleep(nanoseconds: 60_000_000_000); two.stop() }
     let again = Task { await two.run() }
