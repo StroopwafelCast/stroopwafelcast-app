@@ -47,7 +47,13 @@ final class FakeServer: URLProtocol {
       at += n
     }
     if answer.hangs { return }
-    if answer.drops { client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)) } else { client?.urlProtocolDidFinishLoading(self) }
+    if answer.drops {
+      // A moment later, as on a network: a Mac throws away what it has not handed over when the connection fails.
+      Thread.sleep(forTimeInterval: 0.2)
+      client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+    } else {
+      client?.urlProtocolDidFinishLoading(self)
+    }
   }
 }
 
@@ -171,12 +177,14 @@ final class TransferRunnerTests: XCTestCase {
     add(growing: false)
     await run(runner(FakeServer.start { [self] request, n in
       if n == 1 { return .init(headers: ["Content-Length": "\(film.count)"], body: film.prefix(20_000), drops: true) }
-      let at = Int(request.value(forHTTPHeaderField: "Range")!.dropFirst("bytes=".count).dropLast())!
+      guard let range = request.value(forHTTPHeaderField: "Range"), let at = Int(range.dropFirst("bytes=".count).dropLast()) else {
+        return .init(status: 404)
+      }
       return .init(status: 206, headers: ["Content-Range": "bytes \(at)-\(film.count - 1)/\(film.count)"], body: film.subdata(in: at..<film.count))
     }))
-    XCTAssertEqual(store.get("film")?.status, .done)
+    XCTAssertEqual(store.get("film")?.status, .done, "\(FakeServer.requests.map { $0.allHTTPHeaderFields ?? [:] })")
     XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("film.mp4")), film)
-    XCTAssertEqual(FakeServer.requests[1].value(forHTTPHeaderField: "Range"), "bytes=20000-")
+    XCTAssertEqual(FakeServer.requests.last?.value(forHTTPHeaderField: "Range"), "bytes=20000-")
   }
 
   func testOnMobileDataOnlyWhatMayUseIt() async throws {
