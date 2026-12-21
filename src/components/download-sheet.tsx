@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useState } from 'react';
-import { AppState, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, AppState, Easing, Modal, Pressable, StyleSheet, Text, useAnimatedValue, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Muted } from '@/components/ui';
@@ -12,11 +12,15 @@ import { colors, controlHeight, radius, space, text } from '@/theme';
 /** A choice and its size: exact (the file as it is), about (the server's prediction) or up to (the bitrate cap). */
 export type QualityOption = { quality: DownloadQuality; label: string; bytes: number | null; size: 'exact' | 'about' | 'upTo' };
 
+/** How long the sheet slides and the backdrop fades, in ms. */
+const SLIDE = 150;
+
 const PREFIX = { exact: '', about: 'about ', upTo: 'up to ' } as const;
 
 /**
  * Picks the quality of a download (an item, a season, a series): the choices, the one to start on selected, and
- * Download. The pick is remembered as the ceiling by whoever opened it.
+ * Download. The pick is remembered as the ceiling by whoever opened it, who also closes it: `close` slides the sheet
+ * away and then calls `onClose`. The modal's own slide would move the backdrop along with the sheet.
  */
 export function DownloadSheet({
   title,
@@ -32,16 +36,38 @@ export function DownloadSheet({
   options: QualityOption[];
   initial: DownloadQuality;
   busy?: boolean;
-  onDownload: (quality: DownloadQuality) => void;
+  onDownload: (quality: DownloadQuality, close: () => Promise<void>) => void;
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const [picked, setPicked] = useState(initial);
   const notifications = useNotificationsAllowed();
+  const { height: windowHeight } = useWindowDimensions();
+  const [height, setHeight] = useState(windowHeight);
+  const shown = useAnimatedValue(0);
+  const closing = useRef<Promise<void> | null>(null);
+
+  const slide = (toValue: 0 | 1) =>
+    new Promise<void>((resolve) =>
+      Animated.timing(shown, { toValue, duration: SLIDE, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(() => resolve()),
+    );
+  const close = () => (closing.current ??= slide(0).then(onClose));
+  const dismiss = () => {
+    if (!busy) void close();
+  };
+
   return (
-    <Modal transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" />
-      <View style={[styles.sheet, { paddingBottom: space.lg + insets.bottom }]}>
+    <Modal transparent animationType="none" onShow={() => void slide(1)} onRequestClose={dismiss} statusBarTranslucent navigationBarTranslucent>
+      <Animated.View style={[styles.scrim, { opacity: shown }]}>
+        <Pressable style={styles.fill} onPress={dismiss} accessibilityLabel="Close" />
+      </Animated.View>
+      <Animated.View
+        onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
+        style={[
+          styles.sheet,
+          { paddingBottom: space.lg + insets.bottom },
+          { transform: [{ translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }) }] },
+        ]}>
         <Text style={styles.title} numberOfLines={2}>
           {title}
         </Text>
@@ -67,14 +93,14 @@ export function DownloadSheet({
           title="Download"
           busy={busy}
           icon={<Ionicons name="download-outline" size={16} color={colors.primaryText} />}
-          onPress={() => onDownload(picked)}
+          onPress={() => !closing.current && onDownload(picked, close)}
         />
         {notifications.allowed === false && (
           <Pressable onPress={notifications.allow} hitSlop={8} accessibilityRole="button">
             <Text style={styles.hint}>Allow notifications to keep downloads going in the background</Text>
           </Pressable>
         )}
-      </View>
+      </Animated.View>
     </Modal>
   );
 }
@@ -96,9 +122,12 @@ function useNotificationsAllowed() {
 }
 
 const styles = StyleSheet.create({
-  scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
+  // Behind the sheet as well, so that its rounded corners show the backdrop.
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)' },
+  fill: { flex: 1 },
   hint: { color: colors.accent, fontSize: text.small, textAlign: 'center' },
   sheet: {
+    marginTop: 'auto',
     backgroundColor: colors.card,
     borderTopLeftRadius: radius * 2,
     borderTopRightRadius: radius * 2,

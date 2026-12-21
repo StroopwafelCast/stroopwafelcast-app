@@ -177,12 +177,11 @@ export function ItemDownload({ item }: { item: ItemDetail }) {
           options={sheet.options}
           initial={sheet.initial}
           onClose={() => setSheet(null)}
-          onDownload={(q) => {
+          onDownload={async (q, close) => {
             rememberPick(q, sheet.initial);
-            setSheet(null);
-            void askMobileData().then((mobileData) => {
-              if (mobileData != null) showProblems(addDownloads([{ info: sheet.info, sizes: sheet.sizes }], q, mobileData));
-            });
+            await close();
+            const mobileData = await askMobileData();
+            if (mobileData != null) showProblems(addDownloads([{ info: sheet.info, sizes: sheet.sizes }], q, mobileData));
           }}
         />
       )}
@@ -237,7 +236,7 @@ export function GroupDownload({ title, episodes, label }: { title: string; episo
       }));
   const initial = defaultQuality(ceiling(), options.map((o) => o.quality));
 
-  async function add(q: DownloadQuality) {
+  async function add(q: DownloadQuality, close: () => Promise<void>) {
     rememberPick(q, initial);
     const mobileData = await askMobileData();
     if (mobileData == null) return;
@@ -249,9 +248,10 @@ export function GroupDownload({ title, episodes, label }: { title: string; episo
       if (info) items.push({ info, sizes: sheet?.sizes?.get(e.id) });
       else problems.push(`${e.title}: the server didn’t answer.`);
     }
+    // Before the downloads start: the sheet counts the episodes that aren't on the phone yet.
+    await close();
     problems.push(...addDownloads(items, q, mobileData));
     setAdding(false);
-    setSheet(null);
     showProblems(problems);
   }
 
@@ -281,8 +281,8 @@ export function GroupDownload({ title, episodes, label }: { title: string; episo
           options={options}
           initial={initial}
           busy={adding}
-          onClose={() => !adding && setSheet(null)}
-          onDownload={(q) => void add(q)}
+          onClose={() => setSheet(null)}
+          onDownload={(q, close) => void add(q, close)}
         />
       )}
     </>
