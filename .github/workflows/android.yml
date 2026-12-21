@@ -1,7 +1,8 @@
 # The app: checks (types, lint, unit tests), an iPhone build, and an installable Android APK, kept as the artifact
 # stroopwafelcast-app-<version>. Pushes to main and dev sign the APK with the app's key from the repo's secrets (README),
 # so each build installs over the last; PRs get the debug key. Pushes to dev and manual runs sign the iPhone app and
-# upload it to TestFlight; the rest build it without signing, which shows whether it builds.
+# upload it to TestFlight; the rest build it without signing, which shows whether it builds. Pushes and manual runs
+# also keep an Android App Bundle for Google Play, stroopwafelcast-app-<version>-aab, signed with the same key.
 #   A version tag (git tag v0.1.0 && git push origin v0.1.0; the tag must match package.json's version) adds
 #   StroopwafelCast-0.1.0.apk, signed with the app's key, to the release v0.1.0, made as a draft when there's none yet
 #   (its notes are yours to write). Tags build in this workflow so the build number (its run number) keeps rising.
@@ -119,6 +120,21 @@ jobs:
         with:
           name: stroopwafelcast-app-${{ steps.version.outputs.version }}
           path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      # For Google Play, which takes bundles, not APKs. Not for PRs: those have the debug key, which Play refuses.
+      - name: Build the bundle
+        if: github.event_name != 'pull_request'
+        working-directory: android
+        run: ./gradlew bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
+
+      - name: Keep the bundle
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: stroopwafelcast-app-${{ steps.version.outputs.version }}-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
           retention-days: 30
           if-no-files-found: error
 

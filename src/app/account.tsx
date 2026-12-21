@@ -61,6 +61,8 @@ export default function Account() {
         <Button title="Sign out" onPress={signOut} />
         <Button title="Change server" variant="secondary" onPress={changeServer} />
         <Muted>StroopwafelCast app {Constants.expoConfig?.version}</Muted>
+        {/* TMDB's terms ask for this line wherever its data shows (as on the web app's About page). */}
+        <Muted>This product uses the TMDB API but is not endorsed or certified by TMDB.</Muted>
       </View>
     </SafeAreaView>
   );

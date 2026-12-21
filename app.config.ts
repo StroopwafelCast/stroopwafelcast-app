@@ -27,12 +27,20 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
     predictiveBackGestureEnabled: false,
+    // Expo's template asks to draw over other apps, which the app never does: Google Play asks about that permission.
+    blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW'],
   },
   ios: {
     bundleIdentifier: 'org.stroopwafelcast.app',
     buildNumber: String(versionCode),
     // Only HTTPS and the system's own encryption: TestFlight then doesn't ask about it for every build.
     config: { usesNonExemptEncryption: false },
+    // The reasons the App Store asks for: the downloads check the free space before they write (modules/downloads/ios).
+    privacyManifests: {
+      NSPrivacyAccessedAPITypes: [
+        { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryDiskSpace', NSPrivacyAccessedAPITypeReasons: ['E174.1'] },
+      ],
+    },
     infoPlist: {
       NSLocalNetworkUsageDescription: 'Allow $(PRODUCT_NAME) to find and play from your server at home',
       // Downloads go on in the background (modules/downloads/ios/Downloader.swift): each task has a name of its own.
