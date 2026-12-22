@@ -77,6 +77,10 @@ export class ApiError extends Error {
   }
 }
 
+/** The password was right, and the account has two-factor authentication: the sign-in needs its code (or a right one). */
+export const needsCode = (error: unknown): error is ApiError =>
+  error instanceof ApiError && error.problem?.type === 'urn:stroopwafelcast:two-factor-code';
+
 export async function unwrap<T>(promise: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
   const { data, error, response } = await promise;
   if (!response.ok) throw new ApiError(response.status, error as Schemas['HttpValidationProblemDetails'] | undefined);

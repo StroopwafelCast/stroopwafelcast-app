@@ -915,6 +915,172 @@
         }
       }
     },
+    "/api/auth/me/two-factor": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwoFactorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TurnOnTwoFactorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/me/two-factor/secret": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwoFactorSecretResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/me/two-factor/off": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/me/two-factor/recovery-codes": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/sign-in": {
       "get": {
         "tags": [
@@ -1158,6 +1324,42 @@
           },
           "required": true
         },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/users/{id}/two-factor": {
+      "delete": {
+        "tags": [
+          "Users"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "204": {
             "description": "No Content"
@@ -2359,6 +2561,52 @@
           },
           "404": {
             "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/items/{id}/age-rating": {
+      "put": {
+        "tags": [
+          "Items"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgeRatingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -4573,6 +4821,44 @@
         }
       }
     },
+    "/api/livetv/channels/{id}/logo": {
+      "delete": {
+        "tags": [
+          "Live TV"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/livetv/channels/restore": {
+      "post": {
+        "tags": [
+          "Live TV"
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/livetv/channels/{id}/move": {
       "post": {
         "tags": [
@@ -5498,6 +5784,44 @@
         }
       }
     },
+    "/api/radio/stations/{id}/logo": {
+      "delete": {
+        "tags": [
+          "Radio"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/radio/stations/restore": {
+      "post": {
+        "tags": [
+          "Radio"
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/radio/stations/{id}/move": {
       "post": {
         "tags": [
@@ -5590,6 +5914,84 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RadioDevicesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/radio/tuners/network": {
+      "post": {
+        "tags": [
+          "Radio"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetworkStickRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RadioDeviceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/radio/tuners/antenna": {
+      "post": {
+        "tags": [
+          "Radio"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AntennaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AntennaReading"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -6542,7 +6944,13 @@
           "xmltvId",
           "guideChannelName",
           "programmeCount",
-          "signal"
+          "signal",
+          "ownName",
+          "ownGroup",
+          "ownNumber",
+          "chosenNumber",
+          "customLogo",
+          "ownLogo"
         ],
         "type": "object",
         "properties": {
@@ -6644,6 +7052,43 @@
                 "$ref": "#/components/schemas/SignalLevel"
               }
             ]
+          },
+          "ownName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ownGroup": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ownNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "chosenNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "customLogo": {
+            "type": "boolean"
+          },
+          "ownLogo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImageRef"
+              }
+            ]
           }
         }
       },
@@ -6662,7 +7107,11 @@
           "receptions",
           "preferFm",
           "hidden",
-          "live"
+          "live",
+          "ownName",
+          "ownGroup",
+          "customLogo",
+          "ownLogo"
         ],
         "type": "object",
         "properties": {
@@ -6729,6 +7178,46 @@
           },
           "live": {
             "type": "boolean"
+          },
+          "ownName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ownGroup": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "customLogo": {
+            "type": "boolean"
+          },
+          "ownLogo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImageRef"
+              }
+            ]
+          }
+        }
+      },
+      "AgeRatingRequest": {
+        "required": [
+          "age"
+        ],
+        "type": "object",
+        "properties": {
+          "age": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -6840,6 +7329,107 @@
           "Single",
           "Compilation"
         ]
+      },
+      "AntennaBand": {
+        "required": [
+          "band",
+          "progress",
+          "missed",
+          "signals"
+        ],
+        "type": "object",
+        "properties": {
+          "band": {
+            "$ref": "#/components/schemas/RadioBand"
+          },
+          "progress": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missed": {
+            "type": "boolean"
+          },
+          "signals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AntennaSignal"
+            }
+          }
+        }
+      },
+      "AntennaReading": {
+        "required": [
+          "problem",
+          "bands"
+        ],
+        "type": "object",
+        "properties": {
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "bands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AntennaBand"
+            }
+          }
+        }
+      },
+      "AntennaRequest": {
+        "required": [
+          "deviceKey",
+          "fm",
+          "dab"
+        ],
+        "type": "object",
+        "properties": {
+          "deviceKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fm": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "dab": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "AntennaSignal": {
+        "required": [
+          "label",
+          "signal",
+          "percent",
+          "bestPercent"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "signal": {
+            "$ref": "#/components/schemas/SignalLevel"
+          },
+          "percent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bestPercent": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "AppPasswordResponse": {
         "required": [
@@ -7788,6 +8378,16 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserAccess"
+              }
             ]
           }
         }
@@ -10363,7 +10963,9 @@
           "progress",
           "playNext",
           "collections",
-          "recording"
+          "recording",
+          "minAge",
+          "chosenAge"
         ],
         "type": "object",
         "properties": {
@@ -10677,6 +11279,20 @@
                 "$ref": "#/components/schemas/RecordingInfo"
               }
             ]
+          },
+          "minAge": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "chosenAge": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -11606,6 +12222,12 @@
           },
           "rememberMe": {
             "type": "boolean"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -11759,7 +12381,8 @@
           "username",
           "displayName",
           "isAdmin",
-          "imageHash"
+          "imageHash",
+          "twoFactorSetup"
         ],
         "type": "object",
         "properties": {
@@ -11781,6 +12404,9 @@
               "null",
               "string"
             ]
+          },
+          "twoFactorSetup": {
+            "type": "boolean"
           }
         }
       },
@@ -11865,6 +12491,20 @@
           },
           "musicApps": {
             "type": "boolean"
+          }
+        }
+      },
+      "NetworkStickRequest": {
+        "required": [
+          "address"
+        ],
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -12137,7 +12777,8 @@
           "separator",
           "tvTuners",
           "radioTuners",
-          "container"
+          "container",
+          "networkRadio"
         ],
         "type": "object",
         "properties": {
@@ -12154,6 +12795,9 @@
             "type": "boolean"
           },
           "container": {
+            "type": "boolean"
+          },
+          "networkRadio": {
             "type": "boolean"
           }
         }
@@ -14035,7 +14679,8 @@
           "scanning",
           "progress",
           "summary",
-          "state"
+          "state",
+          "address"
         ],
         "type": "object",
         "properties": {
@@ -14102,6 +14747,12 @@
             ]
           },
           "state": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "address": {
             "type": [
               "null",
               "string"
@@ -14618,6 +15269,20 @@
           "Failed",
           "Cancelled"
         ]
+      },
+      "RecoveryCodesResponse": {
+        "required": [
+          "codes"
+        ],
+        "type": "object",
+        "properties": {
+          "codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "ScanIssueKind": {
         "enum": [
@@ -15435,13 +16100,21 @@
           "adminsFromAnywhere": {
             "type": "boolean",
             "default": false
+          },
+          "adminsNeedTwoFactor": {
+            "type": "boolean",
+            "default": false
+          },
+          "twoFactor": {
+            "$ref": "#/components/schemas/TwoFactorRequirement"
           }
         }
       },
       "SignInVia": {
         "enum": [
           "Password",
-          "MusicApp"
+          "MusicApp",
+          "Code"
         ]
       },
       "SongLyrics": {
@@ -15835,6 +16508,12 @@
             "type": "string"
           },
           "deviceName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
             "type": [
               "null",
               "string"
@@ -16577,6 +17256,25 @@
           }
         }
       },
+      "TurnOnTwoFactorRequest": {
+        "required": [
+          "password",
+          "secret",
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      },
       "TvheadendServerResponse": {
         "required": [
           "name",
@@ -16594,6 +17292,60 @@
           "checkedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "TwoFactorPasswordRequest": {
+        "required": [
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string"
+          }
+        }
+      },
+      "TwoFactorRequirement": {
+        "enum": [
+          "NotRequired",
+          "Administrators",
+          "Everyone"
+        ],
+        "default": "NotRequired"
+      },
+      "TwoFactorResponse": {
+        "required": [
+          "enabled",
+          "required",
+          "recoveryCodesLeft"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "recoveryCodesLeft": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TwoFactorSecretResponse": {
+        "required": [
+          "secret",
+          "uri"
+        ],
+        "type": "object",
+        "properties": {
+          "secret": {
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
           }
         }
       },
@@ -16635,6 +17387,24 @@
             "type": [
               "null",
               "boolean"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "group": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "number": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }
@@ -16768,6 +17538,12 @@
               "null",
               "boolean"
             ]
+          },
+          "group": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -16828,6 +17604,54 @@
               "null",
               "string"
             ]
+          },
+          "access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserAccess"
+              }
+            ]
+          }
+        }
+      },
+      "UserAccess": {
+        "required": [
+          "allLibraries",
+          "libraryIds",
+          "liveTv",
+          "radio"
+        ],
+        "type": "object",
+        "properties": {
+          "allLibraries": {
+            "type": "boolean"
+          },
+          "libraryIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "liveTv": {
+            "type": "boolean"
+          },
+          "radio": {
+            "type": "boolean"
+          },
+          "maxAge": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "showUnrated": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -16898,7 +17722,9 @@
           "isAdmin",
           "createdAt",
           "lastLoginAt",
-          "imageHash"
+          "imageHash",
+          "access",
+          "twoFactor"
         ],
         "type": "object",
         "properties": {
@@ -16931,6 +17757,12 @@
               "null",
               "string"
             ]
+          },
+          "access": {
+            "$ref": "#/components/schemas/UserAccess"
+          },
+          "twoFactor": {
+            "type": "boolean"
           }
         }
       },
