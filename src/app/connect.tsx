@@ -70,11 +70,20 @@ export default function Connect() {
     }
   }
 
-  // Saved servers first, where the scan found them now if it did (a new address); then the rest found.
-  const list: { server: Server; saved: boolean }[] = [
-    ...saved.map((s) => ({ server: found.find((f) => f.id === s.id) ?? s, saved: true })),
-    ...found.filter((f) => !saved.some((s) => s.id === f.id)).map((server) => ({ server, saved: false })),
-  ];
+  // A saved server can be anywhere, so it has its own section, with the address where the scan found it now if it did.
+  const savedNow = saved.map((s) => found.find((f) => f.id === s.id) ?? s);
+  const others = found.filter((f) => !saved.some((s) => s.id === f.id));
+
+  const row = (server: Server) => (
+    <Pressable
+      key={server.id}
+      onPress={() => choose(server)}
+      disabled={busy}
+      style={({ pressed }) => [styles.server, pressed && { opacity: 0.7 }]}>
+      <Text style={styles.serverName}>{server.url.replace(/^https?:\/\//, '')}</Text>
+      <Muted>{server.version}</Muted>
+    </Pressable>
+  );
 
   return (
     <SafeAreaView style={styles.page}>
@@ -83,19 +92,16 @@ export default function Connect() {
           <Text style={styles.brand}>
             Stroopwafel<Text style={{ color: '#bd6c17' }}>Cast</Text>
           </Text>
+          {savedNow.length > 0 && (
+            <View style={styles.section}>
+              <Heading>Saved</Heading>
+              {savedNow.map(row)}
+            </View>
+          )}
           <View style={styles.section}>
             <Heading>On this network</Heading>
-            {list.map(({ server, saved }) => (
-              <Pressable
-                key={server.id}
-                onPress={() => choose(server)}
-                disabled={busy}
-                style={({ pressed }) => [styles.server, pressed && { opacity: 0.7 }]}>
-                <Text style={styles.serverName}>{server.url.replace(/^https?:\/\//, '')}</Text>
-                <Muted>{saved ? `Saved · ${server.version}` : server.version}</Muted>
-              </Pressable>
-            ))}
-            {scanning ? <Muted>Looking…</Muted> : !list.length && <Muted>None found</Muted>}
+            {others.map(row)}
+            {scanning ? <Muted>Looking…</Muted> : !others.length && <Muted>{found.length ? 'No others' : 'None found'}</Muted>}
             {!scanning && <Button title="Scan again" variant="secondary" onPress={scanAgain} />}
           </View>
           <View style={styles.section}>
