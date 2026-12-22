@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 
-import { loadSession, session } from '../session';
+import { closeLocalNetworkIntro, loadSession, session } from '../session';
 
 const mockSecure = new Map<string, string>();
 const mockFiles = new Set<string>();
@@ -74,5 +74,49 @@ describe('what an earlier install kept', () => {
     await loadSession();
     expect(session()).toMatchObject({ loaded: true, server, token: 'token' });
     expect(mockFiles.size).toBe(0);
+  });
+});
+
+describe('the introduction to the local network permission', () => {
+  const os = Platform.OS;
+  beforeEach(() => {
+    mockFull = false;
+    mockFiles.clear();
+    mockSecure.clear();
+    Platform.OS = 'ios';
+  });
+  afterEach(() => {
+    Platform.OS = os;
+    jest.restoreAllMocks();
+  });
+
+  it('shows on an iPhone until it is closed, and not on the next starts', async () => {
+    await loadSession();
+    expect(session().localNetworkIntro).toBe(true);
+    closeLocalNetworkIntro();
+    expect(session().localNetworkIntro).toBe(false);
+    await loadSession();
+    expect(session().localNetworkIntro).toBe(false);
+  });
+
+  it('closes when the phone has no space to save that', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await loadSession();
+    mockFull = true;
+    closeLocalNetworkIntro();
+    expect(session().localNetworkIntro).toBe(false);
+  });
+
+  it('does not show with a saved server', async () => {
+    mockFiles.add('documents/installed');
+    mockSecure.set('stroopwafelcast.servers', JSON.stringify([server]));
+    await loadSession();
+    expect(session().localNetworkIntro).toBe(false);
+  });
+
+  it('does not show on Android', async () => {
+    Platform.OS = 'android';
+    await loadSession();
+    expect(session().localNetworkIntro).toBe(false);
   });
 });

@@ -40,7 +40,7 @@ const theme = {
 const player = { animation: 'fade', orientation: 'landscape', fullScreenGestureEnabled: false } as const;
 
 export default function RootLayout() {
-  const { loaded, server, token } = useSession();
+  const { loaded, server, token, localNetworkIntro } = useSession();
 
   useEffect(() => {
     watchNetwork();
@@ -76,7 +76,10 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: colors.background },
             orientation: 'portrait_up',
           }}>
-          <Stack.Protected guard={!server}>
+          <Stack.Protected guard={!server && localNetworkIntro}>
+            <Stack.Screen name="local-network" />
+          </Stack.Protected>
+          <Stack.Protected guard={!server && !localNetworkIntro}>
             <Stack.Screen name="connect" />
           </Stack.Protected>
           <Stack.Protected guard={!!server && oldApp}>

@@ -28,6 +28,8 @@ type State = {
   token: string | null;
   /** Why the app went back to the server list on its own (the server became too old), for the connect screen. */
   notice: string | null;
+  /** Whether to say why iOS asks for the local network, before the connect screen's scan makes it ask. */
+  localNetworkIntro: boolean;
 };
 
 // SecureStore keys: letters, digits, ".", "-" and "_".
@@ -35,7 +37,7 @@ const SERVERS = 'stroopwafelcast.servers';
 const CURRENT = 'stroopwafelcast.server';
 const tokenKey = (serverId: string) => `stroopwafelcast.token.${serverId}`;
 
-let state: State = { loaded: false, servers: [], server: null, token: null, notice: null };
+let state: State = { loaded: false, servers: [], server: null, token: null, notice: null, localNetworkIntro: false };
 const listeners = new Set<() => void>();
 
 function set(next: Partial<State>) {
@@ -75,6 +77,19 @@ async function forgetEarlierInstall() {
   await forgetPreferences();
 }
 
+// In the app's documents, so a new install shows the introduction again.
+const introSeen = () => new File(Paths.document, 'local-network-intro');
+
+/** Closes the introduction to the local network permission. It does not come back. */
+export function closeLocalNetworkIntro() {
+  set({ localNetworkIntro: false });
+  try {
+    introSeen().writeSync('');
+  } catch (e) {
+    console.warn('Could not save that the introduction was seen', e);
+  }
+}
+
 /** Reads the servers, the one in use and its token. */
 export async function loadSession() {
   await forgetEarlierInstall().catch((e) => console.warn('Could not remove what an earlier install kept', e));
@@ -82,7 +97,9 @@ export async function loadSession() {
   const currentId = await SecureStore.getItemAsync(CURRENT);
   const server = servers.find((s) => s.id === currentId) ?? null;
   const token = server ? await SecureStore.getItemAsync(tokenKey(server.id)) : null;
-  set({ loaded: true, servers, server, token });
+  // With a saved server, iOS has asked already.
+  const localNetworkIntro = Platform.OS === 'ios' && !servers.length && !introSeen().exists;
+  set({ loaded: true, servers, server, token, localNetworkIntro });
 }
 
 /** Uses this server (remembered, or its address updated), with its own token if it has one. */
