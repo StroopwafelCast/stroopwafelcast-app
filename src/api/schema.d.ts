@@ -1285,6 +1285,215 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/me/two-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TwoFactorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TurnOnTwoFactorRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RecoveryCodesResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/me/two-factor/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TwoFactorPasswordRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TwoFactorSecretResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/me/two-factor/off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TwoFactorPasswordRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/me/two-factor/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TwoFactorPasswordRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RecoveryCodesResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/sign-in": {
         parameters: {
             query?: never;
@@ -1596,6 +1805,57 @@ export interface paths {
         };
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{id}/two-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -3031,6 +3291,61 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/items/{id}/age-rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AgeRatingRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5493,6 +5808,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/livetv/channels/{id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/livetv/channels/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/livetv/channels/{id}/move": {
         parameters: {
             query?: never;
@@ -6706,6 +7096,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/radio/stations/{id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/radio/stations/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/radio/stations/{id}/move": {
         parameters: {
             query?: never;
@@ -6858,6 +7323,102 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/radio/tuners/network": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NetworkStickRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RadioDeviceResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/radio/tuners/antenna": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AntennaRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AntennaReading"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -7765,6 +8326,12 @@ export interface components {
             /** Format: int32 */
             programmeCount: number;
             signal: null | components["schemas"]["SignalLevel"];
+            ownName: null | string;
+            ownGroup: null | string;
+            ownNumber: null | string;
+            chosenNumber: null | string;
+            customLogo: boolean;
+            ownLogo: null | components["schemas"]["ImageRef"];
         };
         AdminRadioStation: {
             /** Format: uuid */
@@ -7784,6 +8351,14 @@ export interface components {
             preferFm: boolean;
             hidden: boolean;
             live: boolean;
+            ownName: null | string;
+            ownGroup: null | string;
+            customLogo: boolean;
+            ownLogo: null | components["schemas"]["ImageRef"];
+        };
+        AgeRatingRequest: {
+            /** Format: int32 */
+            age: null | number;
         };
         AlbumDetail: {
             album: components["schemas"]["AlbumSummary"];
@@ -7812,6 +8387,30 @@ export interface components {
         };
         /** @enum {unknown} */
         AlbumType: "Album" | "Single" | "Compilation";
+        AntennaBand: {
+            band: components["schemas"]["RadioBand"];
+            /** Format: int32 */
+            progress: number;
+            missed: boolean;
+            signals: components["schemas"]["AntennaSignal"][];
+        };
+        AntennaReading: {
+            problem: null | string;
+            bands: components["schemas"]["AntennaBand"][];
+        };
+        AntennaRequest: {
+            deviceKey: null | string;
+            fm: null | boolean;
+            dab: null | boolean;
+        };
+        AntennaSignal: {
+            label: string;
+            signal: components["schemas"]["SignalLevel"];
+            /** Format: int32 */
+            percent: number;
+            /** Format: int32 */
+            bestPercent: number;
+        };
         AppPasswordResponse: {
             password: null | string;
         };
@@ -8044,6 +8643,7 @@ export interface components {
             password: string;
             isAdmin: boolean;
             displayName?: null | string;
+            access?: null | components["schemas"]["UserAccess"];
         };
         /** @enum {unknown} */
         CreditKind: "Actor" | "Director" | "Writer" | "Producer" | "Creator";
@@ -8753,6 +9353,10 @@ export interface components {
             playNext: null | components["schemas"]["ItemSummary"];
             collections: components["schemas"]["CollectionRef"][];
             recording: null | components["schemas"]["RecordingInfo"];
+            /** Format: int32 */
+            minAge: null | number;
+            /** Format: int32 */
+            chosenAge: null | number;
         };
         ItemDownloadSizes: {
             /** Format: uuid */
@@ -8977,6 +9581,7 @@ export interface components {
             username: string;
             password: string;
             rememberMe: boolean;
+            code?: null | string;
         };
         LogPage: {
             name: string;
@@ -9021,6 +9626,7 @@ export interface components {
             displayName: string;
             isAdmin: boolean;
             imageHash: null | string;
+            twoFactorSetup: boolean;
         };
         MetadataSettingsDto: {
             defaultLanguage: string;
@@ -9043,6 +9649,9 @@ export interface components {
             liveTv: boolean;
             radio: boolean;
             musicApps: boolean;
+        };
+        NetworkStickRequest: {
+            address: null | string;
         };
         NowPlayingItem: {
             /** Format: date-time */
@@ -9124,6 +9733,7 @@ export interface components {
             tvTuners: boolean;
             radioTuners: boolean;
             container: boolean;
+            networkRadio: boolean;
         };
         /** @enum {unknown} */
         Playability: "Unknown" | "DirectPlay" | "ContainerUnsupported" | "VideoUnsupported" | "AudioUnsupported" | null;
@@ -9573,6 +10183,7 @@ export interface components {
             progress: null | components["schemas"]["RadioScanProgress"];
             summary: null | components["schemas"]["RadioScanSummary"];
             state: null | string;
+            address: null | string;
         };
         /** @enum {unknown} */
         ReceptionQuality: "Good" | "Weak";
@@ -9707,6 +10318,9 @@ export interface components {
         };
         /** @enum {unknown} */
         RecordingStatus: "Scheduled" | "Recording" | "Done" | "Failed" | "Cancelled";
+        RecoveryCodesResponse: {
+            codes: string[];
+        };
         /** @enum {unknown} */
         ScanIssueKind: "Unparsed" | "Unnumbered" | "Duplicate" | "OnlyExtras" | "EmptyFolder" | "MultipleVideos" | "YearMismatch" | "Unreadable" | "Offline" | "PlaylistIncomplete" | "ProbeFailed" | "NoMatch" | "EpisodesNotOnTmdb";
         /** @enum {unknown} */
@@ -9942,9 +10556,12 @@ export interface components {
             codesFromAnywhere: boolean;
             /** @default false */
             adminsFromAnywhere: boolean;
+            /** @default false */
+            adminsNeedTwoFactor: boolean;
+            twoFactor?: components["schemas"]["TwoFactorRequirement"];
         };
         /** @enum {unknown} */
-        SignInVia: "Password" | "MusicApp";
+        SignInVia: "Password" | "MusicApp" | "Code";
         SongLyrics: {
             source: components["schemas"]["LyricsSource"];
             lines: null | components["schemas"]["LyricLine"][];
@@ -10029,6 +10646,7 @@ export interface components {
             username: string;
             password: string;
             deviceName?: null | string;
+            code?: null | string;
         };
         TokenResponse: {
             token: string;
@@ -10210,11 +10828,34 @@ export interface components {
             multiplex: null | string;
             signal: null | components["schemas"]["SignalLevel"];
         };
+        TurnOnTwoFactorRequest: {
+            password: string;
+            secret: string;
+            code: string;
+        };
         TvheadendServerResponse: {
             name: string;
             version: string;
             /** Format: date-time */
             checkedAt: string;
+        };
+        TwoFactorPasswordRequest: {
+            password: string;
+        };
+        /**
+         * @default NotRequired
+         * @enum {unknown}
+         */
+        TwoFactorRequirement: "NotRequired" | "Administrators" | "Everyone";
+        TwoFactorResponse: {
+            enabled: boolean;
+            required: boolean;
+            /** Format: int32 */
+            recoveryCodesLeft: number;
+        };
+        TwoFactorSecretResponse: {
+            secret: string;
+            uri: string;
         };
         UnpauseRequest: {
             key: string;
@@ -10223,6 +10864,9 @@ export interface components {
             hidden: null | boolean;
             guide: null | components["schemas"]["ChannelGuideRequest"];
             convert?: null | boolean;
+            name?: null | string;
+            group?: null | string;
+            number?: null | string;
         };
         UpdateCollectionRequest: {
             name: string;
@@ -10259,6 +10903,7 @@ export interface components {
             name: null | string;
             hidden: null | boolean;
             preferFm: null | boolean;
+            group?: null | string;
         };
         UpdateRecordingRuleRequest: {
             anyChannel: boolean;
@@ -10274,6 +10919,17 @@ export interface components {
             username: string;
             isAdmin: boolean;
             displayName?: null | string;
+            access?: null | components["schemas"]["UserAccess"];
+        };
+        UserAccess: {
+            allLibraries: boolean;
+            libraryIds: string[];
+            liveTv: boolean;
+            radio: boolean;
+            /** Format: int32 */
+            maxAge?: null | number;
+            /** @default false */
+            showUnrated: boolean;
         };
         UserDataRequest: {
             played: null | boolean;
@@ -10300,6 +10956,8 @@ export interface components {
             /** Format: date-time */
             lastLoginAt: null | string;
             imageHash: null | string;
+            access: components["schemas"]["UserAccess"];
+            twoFactor: boolean;
         };
         ValidatePathRequest: {
             path: string;
