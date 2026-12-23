@@ -16,7 +16,8 @@ export type Feature =
   | 'hls-streams'
   | 'picture-area'
   | 'device-notices'
-  | 'disc-extras';
+  | 'disc-extras'
+  | 'provider-sign-in';
 
 /** Whether the server lists the feature; false while its features haven't been read. */
 export function hasFeature(server: Server | null, feature: Feature): boolean {

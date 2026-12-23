@@ -478,6 +478,86 @@
         }
       }
     },
+    "/api/branding": {
+      "get": {
+        "tags": [
+          "Branding"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandingResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Branding"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/branding/icon": {
+      "delete": {
+        "tags": [
+          "Branding"
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/branding/banner": {
+      "delete": {
+        "tags": [
+          "Branding"
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/setup/status": {
       "get": {
         "tags": [
@@ -748,6 +828,274 @@
         "responses": {
           "204": {
             "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/auth/provider": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderSignInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderSignInResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/provider/app": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppProviderStartResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/provider/token": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppProviderTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/provider/pending": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingLinkResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/auth/me/provider": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyProviderResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderSignInResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/auth/devices": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeviceResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/devices/{id}": {
+      "delete": {
+        "tags": [
+          "Auth"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/auth/sign-ins": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NewSignIn"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/sign-ins/{id}/seen": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
           }
         }
       }
@@ -1081,6 +1429,72 @@
         }
       }
     },
+    "/api/auth/me/listenbrainz": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListenBrainzResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectListenBrainzRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListenBrainzResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/admin/sign-in": {
       "get": {
         "tags": [
@@ -1123,6 +1537,72 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/admin/sign-in/provider": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -1344,6 +1824,32 @@
         }
       }
     },
+    "/api/users/{id}/devices": {
+      "delete": {
+        "tags": [
+          "Users"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/users/{id}/two-factor": {
       "delete": {
         "tags": [
@@ -1373,6 +1879,32 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/users/{id}/provider": {
+      "delete": {
+        "tags": [
+          "Users"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
           },
           "404": {
             "description": "Not Found"
@@ -2959,7 +3491,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MusicSettings"
+                  "$ref": "#/components/schemas/MusicSettingsDto"
                 }
               }
             }
@@ -2974,7 +3506,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MusicSettings"
+                "$ref": "#/components/schemas/SaveMusicSettingsRequest"
               }
             }
           },
@@ -2986,10 +3518,68 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MusicSettings"
+                  "$ref": "#/components/schemas/MusicSettingsDto"
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/music/apps": {
+      "get": {
+        "tags": [
+          "Music"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MusicAppUser"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/music/apps/{userId}": {
+      "delete": {
+        "tags": [
+          "Music"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
           }
         }
       }
@@ -7445,6 +8035,42 @@
           }
         }
       },
+      "AppProviderStartResponse": {
+        "required": [
+          "url",
+          "secret"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        }
+      },
+      "AppProviderTokenRequest": {
+        "required": [
+          "code",
+          "secret"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          },
+          "deviceName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "AppStatus": {
         "required": [
           "version",
@@ -7702,6 +8328,48 @@
           "bytes": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "BrandingRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "BrandingResponse": {
+        "required": [
+          "name",
+          "icon",
+          "banner"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "icon": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "banner": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -8201,6 +8869,17 @@
           }
         }
       },
+      "ConnectListenBrainzRequest": {
+        "required": [
+          "token"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        }
+      },
       "CreateCollectionRequest": {
         "required": [
           "name",
@@ -8369,7 +9048,10 @@
             "type": "string"
           },
           "password": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "isAdmin": {
             "type": "boolean"
@@ -8483,6 +9165,67 @@
           "Tv",
           "Xbox"
         ]
+      },
+      "DeviceResponse": {
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "userAgent",
+          "address",
+          "method",
+          "current",
+          "signedIn",
+          "createdAt",
+          "lastUsedAt",
+          "endedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DeviceKind"
+          },
+          "userAgent": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "method": {
+            "$ref": "#/components/schemas/SignInMethod"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "signedIn": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastUsedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
       },
       "DiscExtraResponse": {
         "required": [
@@ -10194,6 +10937,21 @@
           }
         }
       },
+      "HdrChoice": {
+        "required": [
+          "choice",
+          "autoOnGraphics"
+        ],
+        "type": "object",
+        "properties": {
+          "choice": {
+            "type": "string"
+          },
+          "autoOnGraphics": {
+            "type": "boolean"
+          }
+        }
+      },
       "HealthResponse": {
         "required": [
           "status",
@@ -10201,7 +10959,9 @@
           "commit",
           "id",
           "features",
-          "minAppVersion"
+          "minAppVersion",
+          "name",
+          "icon"
         ],
         "type": "object",
         "properties": {
@@ -10227,6 +10987,18 @@
             }
           },
           "minAppVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "icon": {
             "type": [
               "null",
               "string"
@@ -11944,6 +12716,24 @@
           }
         }
       },
+      "ListenBrainzResponse": {
+        "required": [
+          "username",
+          "connected"
+        ],
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "connected": {
+            "type": "boolean"
+          }
+        }
+      },
       "LiveChannel": {
         "required": [
           "id",
@@ -12228,6 +13018,10 @@
               "null",
               "string"
             ]
+          },
+          "linkProvider": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -12466,12 +13260,95 @@
           }
         }
       },
-      "MusicSettings": {
+      "MusicAppUser": {
+        "required": [
+          "id",
+          "username",
+          "displayName",
+          "imageHash",
+          "app",
+          "lastUsedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "username": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "imageHash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "app": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastUsedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "MusicSettingsDto": {
+        "required": [
+          "musicApps",
+          "conversionGigabytes",
+          "conversionBytes",
+          "listenBrainz"
+        ],
         "type": "object",
         "properties": {
           "musicApps": {
-            "type": "boolean",
-            "default": true
+            "type": "boolean"
+          },
+          "conversionGigabytes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "conversionBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "listenBrainz": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MyProviderResponse": {
+        "required": [
+          "provider",
+          "linkedAs",
+          "hasPassword"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "linkedAs": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasPassword": {
+            "type": "boolean"
           }
         }
       },
@@ -12479,7 +13356,8 @@
         "required": [
           "liveTv",
           "radio",
-          "musicApps"
+          "musicApps",
+          "listenBrainz"
         ],
         "type": "object",
         "properties": {
@@ -12490,6 +13368,9 @@
             "type": "boolean"
           },
           "musicApps": {
+            "type": "boolean"
+          },
+          "listenBrainz": {
             "type": "boolean"
           }
         }
@@ -12505,6 +13386,42 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "NewSignIn": {
+        "required": [
+          "id",
+          "person",
+          "mine",
+          "device",
+          "address",
+          "at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "person": {
+            "type": "string"
+          },
+          "mine": {
+            "type": "boolean"
+          },
+          "device": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "address": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -12546,6 +13463,20 @@
           "pauses": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "PendingLinkResponse": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -14208,6 +15139,123 @@
           }
         }
       },
+      "ProviderLinkRequest": {
+        "required": [
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string"
+          },
+          "redirect": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ProviderSettings": {
+        "required": [
+          "provider"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProviderSettingsResponse"
+              }
+            ]
+          }
+        }
+      },
+      "ProviderSettingsRequest": {
+        "required": [
+          "preset",
+          "name",
+          "issuer",
+          "clientId"
+        ],
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "clientSecret": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ProviderSettingsResponse": {
+        "required": [
+          "preset",
+          "name",
+          "issuer",
+          "clientId",
+          "hasSecret"
+        ],
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "hasSecret": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ProviderSignInRequest": {
+        "type": "object",
+        "properties": {
+          "redirect": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rememberMe": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
+      "ProviderSignInResponse": {
+        "required": [
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "RadioBand": {
         "enum": [
           "Fm",
@@ -15284,6 +16332,30 @@
           }
         }
       },
+      "SaveMusicSettingsRequest": {
+        "type": "object",
+        "properties": {
+          "musicApps": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "conversionGigabytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "listenBrainz": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
       "ScanIssueKind": {
         "enum": [
           "Unparsed",
@@ -15867,7 +16939,8 @@
           "isSetupComplete",
           "atHome",
           "codeSignIn",
-          "phoneApp"
+          "phoneApp",
+          "provider"
         ],
         "type": "object",
         "properties": {
@@ -15882,6 +16955,12 @@
           },
           "phoneApp": {
             "type": "boolean"
+          },
+          "provider": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -16089,6 +17168,15 @@
             "type": "boolean"
           }
         }
+      },
+      "SignInMethod": {
+        "enum": [
+          "Unknown",
+          "Password",
+          "Code",
+          "Setup",
+          "Provider"
+        ]
       },
       "SignInSettings": {
         "type": "object",
@@ -16518,6 +17606,18 @@
               "null",
               "string"
             ]
+          },
+          "linkCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "linkSecret": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -16823,17 +17923,54 @@
             "items": {
               "$ref": "#/components/schemas/TranscodeOption"
             }
+          },
+          "hdr": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HdrChoice"
+              }
+            ]
+          },
+          "max": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "autoMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
       "TranscodingChoiceRequest": {
-        "required": [
-          "hardware"
-        ],
         "type": "object",
         "properties": {
           "hardware": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hdr": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "max": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -16886,7 +18023,8 @@
           "count",
           "total",
           "version",
-          "picture"
+          "picture",
+          "finer"
         ],
         "type": "object",
         "properties": {
@@ -16930,6 +18068,9 @@
                 "$ref": "#/components/schemas/PictureArea"
               }
             ]
+          },
+          "finer": {
+            "type": "boolean"
           }
         }
       },
@@ -17724,7 +18865,9 @@
           "lastLoginAt",
           "imageHash",
           "access",
-          "twoFactor"
+          "twoFactor",
+          "hasPassword",
+          "linkedAs"
         ],
         "type": "object",
         "properties": {
@@ -17763,6 +18906,15 @@
           },
           "twoFactor": {
             "type": "boolean"
+          },
+          "hasPassword": {
+            "type": "boolean"
+          },
+          "linkedAs": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -17781,7 +18933,8 @@
         "required": [
           "isValid",
           "error",
-          "entryCount"
+          "entryCount",
+          "networkShare"
         ],
         "type": "object",
         "properties": {
@@ -17800,6 +18953,12 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "networkShare": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -17923,6 +19082,9 @@
     },
     {
       "name": "System"
+    },
+    {
+      "name": "Branding"
     },
     {
       "name": "Setup"
