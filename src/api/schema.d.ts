@@ -637,6 +637,139 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/branding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BrandingResponse"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BrandingRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BrandingResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/branding/icon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/branding/banner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/setup/status": {
         parameters: {
             query?: never;
@@ -1043,6 +1176,409 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/provider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProviderSignInRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProviderSignInResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/provider/app": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppProviderStartResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/provider/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AppProviderTokenRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TokenResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/provider/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PendingLinkResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/me/provider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyProviderResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProviderLinkRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProviderSignInResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeviceResponse"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/devices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sign-ins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NewSignIn"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sign-ins/{id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1494,6 +2030,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/me/listenbrainz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListenBrainzResponse"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ConnectListenBrainzRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListenBrainzResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/sign-in": {
         parameters: {
             query?: never;
@@ -1547,6 +2167,90 @@ export interface paths {
         };
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/sign-in/provider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProviderSettings"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProviderSettingsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProviderSettingsResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -1810,6 +2514,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/{id}/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/{id}/two-factor": {
         parameters: {
             query?: never;
@@ -1846,6 +2592,48 @@ export interface paths {
                     content: {
                         "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                     };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{id}/provider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
                 /** @description Not Found */
                 404: {
@@ -3790,7 +4578,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["MusicSettings"];
+                        "application/json": components["schemas"]["MusicSettingsDto"];
                     };
                 };
             };
@@ -3804,7 +4592,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["MusicSettings"];
+                    "application/json": components["schemas"]["SaveMusicSettingsRequest"];
                 };
             };
             responses: {
@@ -3814,13 +4602,99 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["MusicSettings"];
+                        "application/json": components["schemas"]["MusicSettingsDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                     };
                 };
             };
         };
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/music/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MusicAppUser"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/music/apps/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -8414,6 +9288,15 @@ export interface components {
         AppPasswordResponse: {
             password: null | string;
         };
+        AppProviderStartResponse: {
+            url: string;
+            secret: string;
+        };
+        AppProviderTokenRequest: {
+            code: string;
+            secret: string;
+            deviceName?: null | string;
+        };
         AppStatus: {
             version: string;
             commit: null | string;
@@ -8476,6 +9359,14 @@ export interface components {
             migration: null | string;
             /** Format: int64 */
             bytes: number;
+        };
+        BrandingRequest: {
+            name: null | string;
+        };
+        BrandingResponse: {
+            name: null | string;
+            icon: null | string;
+            banner: null | string;
         };
         BrowseEntryResponse: {
             name: string;
@@ -8593,6 +9484,9 @@ export interface components {
             /** Format: int32 */
             unplayed: number;
         };
+        ConnectListenBrainzRequest: {
+            token: string;
+        };
         CreateCollectionRequest: {
             name: string;
             overview: null | string;
@@ -8640,7 +9534,7 @@ export interface components {
         };
         CreateUserRequest: {
             username: string;
-            password: string;
+            password: null | string;
             isAdmin: boolean;
             displayName?: null | string;
             access?: null | components["schemas"]["UserAccess"];
@@ -8668,6 +9562,23 @@ export interface components {
         DeliverySystem: "DvbT" | "DvbT2" | "DvbC";
         /** @enum {unknown} */
         DeviceKind: "Browser" | "Phone" | "Tablet" | "Tv" | "Xbox";
+        DeviceResponse: {
+            /** Format: uuid */
+            id: string;
+            name: null | string;
+            kind: components["schemas"]["DeviceKind"];
+            userAgent: string;
+            address: string;
+            method: components["schemas"]["SignInMethod"];
+            current: boolean;
+            signedIn: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastUsedAt: string;
+            /** Format: date-time */
+            endedAt: null | string;
+        };
         DiscExtraResponse: {
             title: string;
             /** Format: int32 */
@@ -9111,6 +10022,10 @@ export interface components {
             /** Format: uuid */
             playlistId: null | string;
         };
+        HdrChoice: {
+            choice: string;
+            autoOnGraphics: boolean;
+        };
         HealthResponse: {
             status: string;
             version: string;
@@ -9118,6 +10033,8 @@ export interface components {
             id: string;
             features: string[];
             minAppVersion: null | string;
+            name: null | string;
+            icon: null | string;
         };
         HlsStreamResponse: {
             id: string;
@@ -9518,6 +10435,10 @@ export interface components {
             server: components["schemas"]["ThirdPartyList"];
             programs: components["schemas"]["ThirdPartyList"];
         };
+        ListenBrainzResponse: {
+            username: null | string;
+            connected: boolean;
+        };
         LiveChannel: {
             /** Format: uuid */
             id: string;
@@ -9582,6 +10503,8 @@ export interface components {
             password: string;
             rememberMe: boolean;
             code?: null | string;
+            /** @default false */
+            linkProvider: boolean;
         };
         LogPage: {
             name: string;
@@ -9641,17 +10564,47 @@ export interface components {
             /** Format: uuid */
             after: null | string;
         };
-        MusicSettings: {
-            /** @default true */
+        MusicAppUser: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            displayName: string;
+            imageHash: null | string;
+            app: null | string;
+            /** Format: date-time */
+            lastUsedAt: null | string;
+        };
+        MusicSettingsDto: {
             musicApps: boolean;
+            /** Format: int32 */
+            conversionGigabytes: number;
+            /** Format: int64 */
+            conversionBytes: number;
+            listenBrainz: boolean;
+        };
+        MyProviderResponse: {
+            provider: null | string;
+            linkedAs: null | string;
+            hasPassword: boolean;
         };
         NavigationResponse: {
             liveTv: boolean;
             radio: boolean;
             musicApps: boolean;
+            listenBrainz: boolean;
         };
         NetworkStickRequest: {
             address: null | string;
+        };
+        NewSignIn: {
+            /** Format: uuid */
+            id: string;
+            person: string;
+            mine: boolean;
+            device: null | string;
+            address: string;
+            /** Format: date-time */
+            at: string;
         };
         NowPlayingItem: {
             /** Format: date-time */
@@ -9665,6 +10618,9 @@ export interface components {
             until: string;
             /** Format: int32 */
             pauses: number;
+        };
+        PendingLinkResponse: {
+            name: null | string;
         };
         PersonCredit: {
             item: components["schemas"]["ItemSummary"];
@@ -10055,6 +11011,35 @@ export interface components {
             /** Format: int32 */
             playCount: number;
         };
+        ProviderLinkRequest: {
+            password: string;
+            redirect?: null | string;
+        };
+        ProviderSettings: {
+            provider: null | components["schemas"]["ProviderSettingsResponse"];
+        };
+        ProviderSettingsRequest: {
+            preset: string;
+            name: string;
+            issuer: string;
+            clientId: string;
+            clientSecret?: null | string;
+        };
+        ProviderSettingsResponse: {
+            preset: string;
+            name: string;
+            issuer: string;
+            clientId: string;
+            hasSecret: boolean;
+        };
+        ProviderSignInRequest: {
+            redirect?: null | string;
+            /** @default true */
+            rememberMe: boolean;
+        };
+        ProviderSignInResponse: {
+            url: string;
+        };
         /** @enum {unknown} */
         RadioBand: "Fm" | "Dab";
         RadioDeviceResponse: {
@@ -10321,6 +11306,12 @@ export interface components {
         RecoveryCodesResponse: {
             codes: string[];
         };
+        SaveMusicSettingsRequest: {
+            musicApps?: null | boolean;
+            /** Format: int32 */
+            conversionGigabytes?: null | number;
+            listenBrainz?: null | boolean;
+        };
         /** @enum {unknown} */
         ScanIssueKind: "Unparsed" | "Unnumbered" | "Duplicate" | "OnlyExtras" | "EmptyFolder" | "MultipleVideos" | "YearMismatch" | "Unreadable" | "Offline" | "PlaylistIncomplete" | "ProbeFailed" | "NoMatch" | "EpisodesNotOnTmdb";
         /** @enum {unknown} */
@@ -10498,6 +11489,7 @@ export interface components {
             atHome: boolean;
             codeSignIn: boolean;
             phoneApp: boolean;
+            provider: null | string;
         };
         ShowSubtitlesRequest: {
             /** Format: uuid */
@@ -10551,6 +11543,8 @@ export interface components {
             address: string;
             atHome: boolean;
         };
+        /** @enum {unknown} */
+        SignInMethod: "Unknown" | "Password" | "Code" | "Setup" | "Provider";
         SignInSettings: {
             /** @default false */
             codesFromAnywhere: boolean;
@@ -10647,6 +11641,8 @@ export interface components {
             password: string;
             deviceName?: null | string;
             code?: null | string;
+            linkCode?: null | string;
+            linkSecret?: null | string;
         };
         TokenResponse: {
             token: string;
@@ -10718,9 +11714,17 @@ export interface components {
         TranscodingChoice: {
             choice: string;
             options: null | components["schemas"]["TranscodeOption"][];
+            hdr?: null | components["schemas"]["HdrChoice"];
+            /** Format: int32 */
+            max?: null | number;
+            /** Format: int32 */
+            autoMax?: null | number;
         };
         TranscodingChoiceRequest: {
-            hardware: string;
+            hardware?: null | string;
+            hdr?: null | string;
+            /** Format: int32 */
+            max?: null | number;
         };
         TranscodingStatus: {
             available: boolean;
@@ -10748,6 +11752,7 @@ export interface components {
             total: number;
             version: string;
             picture: null | components["schemas"]["PictureArea"];
+            finer: boolean;
         };
         TunerDeviceResponse: {
             key: string;
@@ -10958,6 +11963,8 @@ export interface components {
             imageHash: null | string;
             access: components["schemas"]["UserAccess"];
             twoFactor: boolean;
+            hasPassword: boolean;
+            linkedAs: null | string;
         };
         ValidatePathRequest: {
             path: string;
@@ -10967,6 +11974,7 @@ export interface components {
             error: null | string;
             /** Format: int32 */
             entryCount: null | number;
+            networkShare: null | string;
         };
         WaitingDevice: {
             code: string;

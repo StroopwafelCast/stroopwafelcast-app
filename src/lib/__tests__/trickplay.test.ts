@@ -1,6 +1,6 @@
 import { sheetFiles, sheetPath, sheetsMade, tileAt, type Trickplay } from '../trickplay';
 
-const info: Trickplay = { interval: 10, width: 320, height: 180, columns: 10, rows: 10, count: 150, total: 230, version: 'v 1', picture: null };
+const info: Trickplay = { interval: 10, width: 320, height: 180, columns: 10, rows: 10, count: 150, total: 230, version: 'v 1', picture: null, finer: false };
 
 it('finds a thumbnail in its sheet', () => {
   expect(tileAt('f1', info, 0)).toMatchObject({ path: '/api/files/f1/trickplay/0.webp?v=v%201', x: 0, y: 0 });

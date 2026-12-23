@@ -43,6 +43,7 @@ What works now, and what's planned, roughly in order.
 - [x] Finding the server: a scan of the home network, or a typed address. The list shows each server's own name and icon. On an iPhone, the first start says why iOS asks
   for access to the local network
 - [x] Signing in with your account; signing out and changing server
+- [x] Signing in through the server's sign-in provider, such as Authentik, in the phone's browser
 - [x] Browsing: Home, the libraries with sorting and filters, films, series and episodes, people, collections, search
 - [x] Marking things played and favourite
 - [x] Playing: the file as it is when the phone can, converted by the server when it can't; resume, seeking, chapters
