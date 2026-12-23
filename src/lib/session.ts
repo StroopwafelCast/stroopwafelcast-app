@@ -18,7 +18,18 @@ export type Server = {
   features?: string[] | null;
   /** The oldest app version it works with, or null for any. */
   minAppVersion?: string | null;
+  /** The name its administrator gave it, or null; missing on servers before 0.9.15. */
+  name?: string | null;
+  /** The version of its own icon, or null. */
+  icon?: string | null;
 };
+
+/** What the server list calls a server. */
+export const serverName = (server: Server) => server.name ?? 'StroopwafelCast';
+
+/** Its own icon, which needs no sign-in, or null for StroopwafelCast's. */
+export const serverIconUrl = (server: Server) =>
+  server.icon ? `${server.url.replace(/\/$/, '')}/api/branding/icon?v=${server.icon}` : null;
 
 type State = {
   /** False until the stored servers and token have been read. */

@@ -1,4 +1,5 @@
 import { candidateUrls, serverFromHealth, serverTooOld, subnetHosts, versionAtLeast } from '../discovery';
+import { serverIconUrl, serverName } from '../session';
 
 describe('candidateUrls', () => {
   it('adds http and tries the default port first', () => {
@@ -75,8 +76,24 @@ describe('serverFromHealth', () => {
       version: '0.9.9',
       features: ['sign-in-codes', 'later-thing'],
       minAppVersion: '0.2.0',
+      name: null,
+      icon: null,
     });
     expect(serverTooOld(server!)).toBe(false);
+  });
+
+  it('keeps its own name and icon', () => {
+    const health = { status: 'ok', version: '0.9.15', id: 'a1b2', features: [] };
+    const server = serverFromHealth(url, { ...health, name: ' Testcast ', icon: '0c1d2e3f' })!;
+    expect(server).toMatchObject({ name: 'Testcast', icon: '0c1d2e3f' });
+    expect(serverIconUrl(server)).toBe('http://media.test:8097/api/branding/icon?v=0c1d2e3f');
+    expect(serverName(server)).toBe('Testcast');
+
+    // Whatever answers on the network isn't trusted with more than a version there.
+    const odd = serverFromHealth(url, { ...health, name: '  ', icon: '../x' })!;
+    expect(odd).toMatchObject({ name: null, icon: null });
+    expect(serverIconUrl(odd)).toBeNull();
+    expect(serverName(odd)).toBe('StroopwafelCast');
   });
 
   it('marks a server that lists no features as too old', () => {

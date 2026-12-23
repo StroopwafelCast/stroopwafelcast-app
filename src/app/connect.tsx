@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ServerIcon } from '@/components/server-icon';
 import { Button, ErrorText, Field, Heading, Muted } from '@/components/ui';
 import { findTyped, scan, serverTooOld } from '@/lib/discovery';
-import { type Server, chooseServer, tooOldMessage, useSession } from '@/lib/session';
+import { type Server, chooseServer, serverName, tooOldMessage, useSession } from '@/lib/session';
 import { colors, radius, space, text } from '@/theme';
 
 export default function Connect() {
@@ -80,8 +81,15 @@ export default function Connect() {
       onPress={() => choose(server)}
       disabled={busy}
       style={({ pressed }) => [styles.server, pressed && { opacity: 0.7 }]}>
-      <Text style={styles.serverName}>{server.url.replace(/^https?:\/\//, '')}</Text>
-      <Muted>{server.version}</Muted>
+      <ServerIcon server={server} />
+      <View style={styles.serverText}>
+        <Text style={styles.serverName} numberOfLines={1}>
+          {serverName(server)}
+        </Text>
+        <Muted>
+          {server.url.replace(/^https?:\/\//, '')} · {server.version}
+        </Muted>
+      </View>
     </Pressable>
   );
 
@@ -134,7 +142,10 @@ const styles = StyleSheet.create({
     borderRadius: radius,
     paddingHorizontal: space.lg,
     paddingVertical: space.md,
-    gap: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
   },
+  serverText: { flex: 1, gap: 2 },
   serverName: { color: colors.text, fontSize: text.body, fontWeight: '600' },
 });

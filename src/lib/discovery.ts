@@ -41,7 +41,7 @@ export function subnetHosts(ip: string): string[] {
   return hosts.sort((x, y) => Math.abs(Number(x.split('.')[3]) - own) - Math.abs(Number(y.split('.')[3]) - own));
 }
 
-type Health = { status?: string; version?: string; id?: string; features?: unknown; minAppVersion?: unknown };
+type Health = { status?: string; version?: string; id?: string; features?: unknown; minAppVersion?: unknown; name?: unknown; icon?: unknown };
 
 /**
  * The server a health answer describes, or null when it isn't a StroopwafelCast server's. A server too old to list its
@@ -55,6 +55,8 @@ export function serverFromHealth(url: string, health: Health): Server | null {
     version: health.version,
     features: Array.isArray(health.features) ? health.features.filter((f): f is string => typeof f === 'string') : null,
     minAppVersion: typeof health.minAppVersion === 'string' ? health.minAppVersion : null,
+    name: typeof health.name === 'string' ? health.name.trim().slice(0, 40) || null : null,
+    icon: typeof health.icon === 'string' && /^[0-9a-f]+$/.test(health.icon) ? health.icon : null,
   };
 }
 
