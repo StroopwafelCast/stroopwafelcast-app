@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ServerIcon } from '@/components/server-icon';
 import { Button, ErrorText, Field, Heading, Muted } from '@/components/ui';
 import { findTyped, scan, serverTooOld } from '@/lib/discovery';
-import { type Server, chooseServer, tooOldMessage, useSession } from '@/lib/session';
+import { type Server, chooseServer, serverName, tooOldMessage, useSession } from '@/lib/session';
 import { colors, radius, space, text } from '@/theme';
 
 export default function Connect() {
@@ -23,8 +24,14 @@ export default function Connect() {
     scanRef.current = controller;
     (async () => {
       const ip = await Network.getIpAddressAsync().catch(() => '');
-      await scan(ip, (server) => setFound((list) => (list.some((s) => s.id === server.id) ? list : [...list, server])),
-        controller.signal);
+      const seen = new Set<string>();
+      await scan(ip, (server) => {
+        // A server can answer at two addresses: the first counts. It replaces what an earlier scan knew.
+        if (seen.has(server.id)) return;
+        seen.add(server.id);
+        setFound((list) =>
+          list.some((s) => s.id === server.id) ? list.map((s) => (s.id === server.id ? server : s)) : [...list, server]);
+      }, controller.signal);
       if (!controller.signal.aborted) setScanning(false);
     })();
     return () => controller.abort();
@@ -80,8 +87,15 @@ export default function Connect() {
       onPress={() => choose(server)}
       disabled={busy}
       style={({ pressed }) => [styles.server, pressed && { opacity: 0.7 }]}>
-      <Text style={styles.serverName}>{server.url.replace(/^https?:\/\//, '')}</Text>
-      <Muted>{server.version}</Muted>
+      <ServerIcon server={server} />
+      <View style={styles.serverText}>
+        <Text style={styles.serverName} numberOfLines={1}>
+          {serverName(server)}
+        </Text>
+        <Muted>
+          {server.url.replace(/^https?:\/\//, '')} · {server.version}
+        </Muted>
+      </View>
     </Pressable>
   );
 
@@ -134,7 +148,10 @@ const styles = StyleSheet.create({
     borderRadius: radius,
     paddingHorizontal: space.lg,
     paddingVertical: space.md,
-    gap: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
   },
+  serverText: { flex: 1, gap: 2 },
   serverName: { color: colors.text, fontSize: text.body, fontWeight: '600' },
 });
