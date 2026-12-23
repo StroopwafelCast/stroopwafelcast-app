@@ -90,7 +90,7 @@ npx expo prebuild -p android
 `npm run android` builds a debug app, installs it on the running emulator or phone and starts Metro for live reloading.
 An emulator reaches the computer it runs on at `10.0.2.2`, so a server there is `http://10.0.2.2:<port>`.
 
-**iPhone:** for testing only. CI builds the app on a macOS runner and uploads it to TestFlight on each push to `dev` and
+**iPhone:** CI builds the app on a macOS runner and uploads it to TestFlight on each push to `dev` and
 on each manual run (Actions → App → Run workflow). Pull requests build it without signing, which shows if it builds. An
 iPhone build does not contain the Android-only module `modules/media-caps`. Thus, what it plays is a fixed list
 (`modules/media-caps/index.ts`). Converted films play there only from a server with the feature `hls-streams`. Android
