@@ -1,0 +1,6 @@
+{
+  "name": "media-caps",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.ts"
+}

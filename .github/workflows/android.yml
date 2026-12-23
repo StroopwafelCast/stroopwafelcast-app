@@ -1,0 +1,282 @@
+# The app: checks (types, lint, unit tests), an iPhone build, and an installable Android APK, kept as the artifact
+# stroopwafelcast-app-<version>. Pushes to main and dev sign the APK with the app's key from the repo's secrets (README),
+# so each build installs over the last; PRs get the debug key. Pushes to dev and manual runs sign the iPhone app and
+# upload it to TestFlight; the rest build it without signing, which shows whether it builds. Pushes and manual runs
+# also keep an Android App Bundle for Google Play, stroopwafelcast-app-<version>-aab, signed with the same key.
+#   A version tag (git tag v0.1.0 && git push origin v0.1.0; the tag must match package.json's version) adds
+#   StroopwafelCast-0.1.0.apk, signed with the app's key, to the release v0.1.0, made as a draft when there's none yet
+#   (its notes are yours to write). Tags build in this workflow so the build number (its run number) keeps rising.
+name: App
+
+on:
+  push:
+    branches: [main, dev]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "26.13.0"
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test -- --ci
+
+  apk:
+    name: APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Gradle (cached)
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('package-lock.json') }}
+          restore-keys: gradle-
+      - run: npm ci
+
+      # The app reports package.json's version (to the server, for minAppVersion), so a tag must name that version.
+      - name: Version
+        id: version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            if [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+              echo "::error::The tag $GITHUB_REF_NAME doesn't match package.json's version $version."
+              exit 1
+            fi
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=$version-$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          fi
+          echo "STROOPWAFELCAST_VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
+      - name: Android project
+        run: npx expo prebuild -p android --no-install
+
+      # Only where the secrets are (pushes here, not PRs from forks).
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        if: github.event_name != 'pull_request'
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            # A release signed with the debug key wouldn't install over the app.
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "::error::No ANDROID_KEYSTORE secret for a release."; exit 1; fi
+            echo "No ANDROID_KEYSTORE secret: the debug key signs this build."
+            exit 0
+          fi
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/stroopwafelcast.jks"
+          {
+            echo "STROOPWAFELCAST_KEYSTORE=$RUNNER_TEMP/stroopwafelcast.jks"
+            echo "STROOPWAFELCAST_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "STROOPWAFELCAST_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Native tests
+        working-directory: android
+        run: ./gradlew :downloads:testDebugUnitTest --no-daemon
+
+      - name: Build
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
+
+      - name: Keep the APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: stroopwafelcast-app-${{ steps.version.outputs.version }}
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      # For Google Play, which takes bundles, not APKs. Not for PRs: those have the debug key, which Play refuses.
+      - name: Build the bundle
+        if: github.event_name != 'pull_request'
+        working-directory: android
+        run: ./gradlew bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
+
+      - name: Keep the bundle
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: stroopwafelcast-app-${{ steps.version.outputs.version }}-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 30
+          if-no-files-found: error
+
+  # Not a required check, and not run on tags (a release is Android only so far). The archive isn't kept as an artifact:
+  # the repo is public, and the certificate in it has the developer's legal name.
+  ios:
+    name: iOS
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      TESTFLIGHT: ${{ (github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch') && secrets.IOS_PROFILE != '' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: xcodebuild -version
+
+      - name: Signing
+        if: env.TESTFLIGHT == 'true'
+        env:
+          P12: ${{ secrets.IOS_DISTRIBUTION_P12 }}
+          P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROFILE }}
+        run: |
+          echo "$PROFILE" | base64 -d > "$RUNNER_TEMP/app.mobileprovision"
+          security cms -D -i "$RUNNER_TEMP/app.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          field() { /usr/libexec/PlistBuddy -c "Print :$1" "$RUNNER_TEMP/profile.plist"; }
+
+          # The logs are public and the signing tools print the certificate's name: the developer's legal name.
+          owner="$(field TeamName)"
+          echo "::add-mask::$owner"
+          echo "::add-mask::${owner// /\\ }"
+
+          profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          mkdir -p "$profiles"
+          cp "$RUNNER_TEMP/app.mobileprovision" "$profiles/$(field UUID).mobileprovision"
+          {
+            echo "STROOPWAFELCAST_IOS_PROFILE=$(field Name)"
+            echo "STROOPWAFELCAST_IOS_TEAM=$(field TeamIdentifier:0)"
+          } >> "$GITHUB_ENV"
+
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(uuidgen)"
+          echo "$P12" | base64 -d > "$RUNNER_TEMP/distribution.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/distribution.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$RUNNER_TEMP/distribution.p12"
+
+      - name: iOS project
+        run: |
+          export STROOPWAFELCAST_VERSION_CODE="$GITHUB_RUN_NUMBER"
+          npx expo prebuild -p ios --no-install
+          cd ios && pod install
+
+      - name: Build without signing
+        if: env.TESTFLIGHT != 'true'
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace StroopwafelCast.xcworkspace -scheme StroopwafelCast -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build \
+            | xcbeautify --renderer github-actions
+
+      - name: Build
+        if: env.TESTFLIGHT == 'true'
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace StroopwafelCast.xcworkspace -scheme StroopwafelCast -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build -archivePath build/StroopwafelCast.xcarchive archive \
+            | xcbeautify --renderer github-actions
+
+      # Also when the build failed, so one run shows both; a failure here stops the upload.
+      - name: Native tests
+        if: ${{ !cancelled() }}
+        run: swift test --package-path modules/downloads/ios
+
+      - name: Upload to TestFlight
+        if: env.TESTFLIGHT == 'true'
+        working-directory: ios
+        env:
+          KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          key="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && echo "$KEY" > "$key")
+          cat > build/export.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$STROOPWAFELCAST_IOS_TEAM</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>org.stroopwafelcast.app</key><string>$STROOPWAFELCAST_IOS_PROFILE</string>
+            </dict>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          plutil -lint build/export.plist
+          xcodebuild -exportArchive -archivePath build/StroopwafelCast.xcarchive -exportOptionsPlist build/export.plist \
+            -exportPath build/export -allowProvisioningUpdates \
+            -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
+
+  # Its own job, so only this one can write to the repo.
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [checks, apk]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: stroopwafelcast-app-${{ needs.apk.outputs.version }}
+
+      - name: Add it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.apk.outputs.version }}
+        run: |
+          mv app-release.apk "StroopwafelCast-$VERSION.apk"
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --draft --verify-tag --title "StroopwafelCast for Android $VERSION" --notes ''
+          fi
+          gh release upload "$TAG" "StroopwafelCast-$VERSION.apk" --clobber
