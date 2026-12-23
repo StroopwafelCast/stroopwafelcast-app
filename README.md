@@ -1,12 +1,15 @@
 # StroopwafelCast for phones
 
 A native app for [StroopwafelCast](https://github.com/StroopwafelCast/stroopwafelcast): films and series from your own
-server, on Android (iPhone later). Music stays with the music apps the server works with (Subsonic). The server's side of
+server, on Android and iPhone. Music stays with the music apps the server works with (Subsonic). The server's side of
 it (signing in with a token, what the app sends) is in the server's
 [docs/phone-app.md](https://github.com/StroopwafelCast/stroopwafelcast/blob/main/docs/phone-app.md).
 
-Releases put the APK on GitHub's releases page; CI also builds one of every push to `dev` (Actions → App → the
-run → Artifacts). Both install on a phone that allows apps from unknown sources.
+- **iPhone:** get it from the [App Store](https://apps.apple.com/app/stroopwafelcast/id6849316679).
+- **Android:** download the APK from the [releases page](https://github.com/StroopwafelCast/stroopwafelcast-app/releases).
+  Allow apps from unknown sources when the phone asks. The app does not update itself: install a newer APK over it.
+
+CI also builds an APK of every push to `dev` (Actions → App → the run → Artifacts).
 
 ## The project
 
@@ -52,7 +55,7 @@ What works now, and what's planned, roughly in order.
 - [x] Signing another device in (a TV, a computer): its QR scanned in the app (Account → Sign in another device), or its code typed
 - [x] Quality that follows the connection, from a speed test, and a limit on mobile data (720p unless changed in
   Account); a size picked in the player plays as picked
-- [ ] A first release: versioned APKs on GitHub's releases page
+- [x] Releases: versioned APKs on GitHub's releases page
 - [ ] Background play and picture-in-picture
 - [x] Downloads, to watch without a connection: a film, an episode, a season or a series, at a quality picked each
   time and remembered as a ceiling (on mobile data it asks: now, or wait for Wi-Fi), fetched while the server
@@ -67,7 +70,7 @@ What works now, and what's planned, roughly in order.
   when it's back
 - [x] Watching offline: progress and played or unplayed (marked in Downloads) kept on the phone and sent when the
   server answers again; something watched or marked elsewhere since wins
-- [ ] iPhone
+- [x] iPhone, in the App Store
 - [ ] Tablets
 - [ ] The Play Store
 
