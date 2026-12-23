@@ -24,8 +24,14 @@ export default function Connect() {
     scanRef.current = controller;
     (async () => {
       const ip = await Network.getIpAddressAsync().catch(() => '');
-      await scan(ip, (server) => setFound((list) => (list.some((s) => s.id === server.id) ? list : [...list, server])),
-        controller.signal);
+      const seen = new Set<string>();
+      await scan(ip, (server) => {
+        // A server can answer at two addresses: the first counts. It replaces what an earlier scan knew.
+        if (seen.has(server.id)) return;
+        seen.add(server.id);
+        setFound((list) =>
+          list.some((s) => s.id === server.id) ? list.map((s) => (s.id === server.id ? server : s)) : [...list, server]);
+      }, controller.signal);
       if (!controller.signal.aborted) setScanning(false);
     })();
     return () => controller.abort();
