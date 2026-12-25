@@ -29,7 +29,7 @@ function leave(id: string, viewer: string) {
  */
 export const streamHeaders = { 'User-Agent': userAgent };
 
-async function read(url: string): Promise<string | null> {
+export async function read(url: string): Promise<string | null> {
   const response = await fetch(url, { headers: streamHeaders }).catch(() => null);
   return response?.ok ? response.text() : null;
 }

@@ -16,6 +16,8 @@ import {
   programmeEpisode,
   programmeProgress,
   resolveLink,
+  segmentsOf,
+  subtitlesOf,
   type Tries,
   variantOf,
   windowOf,
@@ -138,6 +140,13 @@ describe('the window', () => {
 
   it('runs from the first segment to the end of the last, over a break', () => {
     expect(windowOf(playlist)).toEqual({ start: at('10:00:00'), end: at('10:00:12') });
+    // Android's player counts on from the first date.
+    expect(windowOf(playlist, true)).toEqual({ start: at('10:00:00'), end: at('10:00:05.5') });
+    expect(segmentsOf(playlist).map((s) => [s.link, s.start])).toEqual([
+      ['x-5.ts?viewer=1', at('10:00:00')],
+      ['x-6.ts?viewer=1', at('10:00:02')],
+      ['x-7.ts?viewer=1', at('10:00:10')],
+    ]);
     expect(windowOf(`${playlist}#EXT-X-ENDLIST\n`)).toBeNull();
     expect(windowOf('#EXTM3U\n#EXTINF:2,\na.ts\n')).toBeNull();
   });
@@ -154,8 +163,10 @@ describe('the window', () => {
   });
 
   it('finds the playlist behind a master', () => {
-    const master = '#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,URI="s.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=1\nindex.m3u8\n';
+    const master = '#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="Dutch",URI="s.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=1\nindex.m3u8\n';
     expect(variantOf(master)).toBe('index.m3u8');
+    expect(subtitlesOf(master)).toEqual({ link: 's.m3u8', name: 'Dutch' });
+    expect(subtitlesOf(playlist)).toBeNull();
     expect(variantOf(playlist)).toBeNull();
     expect(newestSegment(playlist)).toBe('x-7.ts?viewer=1');
     expect(newestSegment('#EXTM3U\n')).toBeNull();

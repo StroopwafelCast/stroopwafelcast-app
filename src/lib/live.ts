@@ -133,26 +133,47 @@ export function resolveLink(base: string, link: string): string {
   return path.slice(0, path.lastIndexOf('/') + 1) + link;
 }
 
-/** From the oldest to the newest moment that can be played (ms), by the server's clock. */
-export type LiveWindow = { start: number; end: number };
+/** The subtitle track a master playlist names (its first); null without one. */
+export function subtitlesOf(playlist: string): { link: string; name: string } | null {
+  const line = playlist.split(/\r?\n/).find((l) => l.startsWith('#EXT-X-MEDIA:') && l.includes('TYPE=SUBTITLES'));
+  const link = line && /URI="([^"]+)"/.exec(line)?.[1];
+  return link ? { link, name: /NAME="([^"]+)"/.exec(line)?.[1] ?? 'Subtitles' } : null;
+}
 
-/** The window of a live playlist, from the dates of its segments; null without dates, or for one that has ended. */
-export function windowOf(playlist: string): LiveWindow | null {
-  let start: number | null = null;
+/** A segment and when it plays (ms, by the server's clock). */
+export type Segment = { link: string; start: number; end: number };
+
+/**
+ * The segments of a live playlist, by their dates; none without dates, or for a stream that has ended. A stream that
+ * stopped for a moment leaves a gap in the dates. `continuous`: count on from the first date instead, as Android's
+ * player does when it says where it is; the iPhone's goes by the dates.
+ */
+export function segmentsOf(playlist: string, continuous = false): Segment[] {
+  const segments: Segment[] = [];
   let at: number | null = null;
   let length = 0;
   for (const line of playlist.split(/\r?\n/)) {
-    if (line.startsWith('#EXT-X-ENDLIST')) return null;
+    if (line.startsWith('#EXT-X-ENDLIST')) return [];
     if (line.startsWith('#EXT-X-PROGRAM-DATE-TIME:')) {
       const date = Date.parse(line.slice(25).replace(/([+-]\d\d)(\d\d)$/, '$1:$2'));
-      if (!Number.isNaN(date)) at = date;
+      if (!Number.isNaN(date) && !(continuous && at != null)) at = date;
     } else if (line.startsWith('#EXTINF:')) length = parseFloat(line.slice(8)) * 1000 || 0;
     else if (line && !line.startsWith('#') && at != null) {
-      start ??= at;
+      segments.push({ link: line, start: at, end: at + length });
       at += length;
     }
   }
-  return start != null && at != null && at > start ? { start, end: at } : null;
+  return segments;
+}
+
+/** From the oldest to the newest moment that can be played (ms), by the server's clock. */
+export type LiveWindow = { start: number; end: number };
+
+/** The window of a live playlist; null without dates, or for one that has ended. */
+export function windowOf(playlist: string, continuous = false): LiveWindow | null {
+  const segments = segmentsOf(playlist, continuous);
+  const last = segments.at(-1);
+  return last && last.end > segments[0].start ? { start: segments[0].start, end: last.end } : null;
 }
 
 /** How far from the start of the window a jump keeps away from: that part goes first, and what's known of it is old. */

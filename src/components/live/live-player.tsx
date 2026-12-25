@@ -11,12 +11,14 @@ import { ChannelLogo } from '@/components/live/channel-logo';
 import { ChannelPanel } from '@/components/live/channel-panel';
 import { FavoriteButton } from '@/components/live/channel-row';
 import { useFavorite } from '@/components/live/use-live';
+import { useLiveCues } from '@/components/live/use-live-cues';
 import { useLiveStream } from '@/components/live/use-live-stream';
 import { useLiveWindow } from '@/components/live/use-live-window';
 import { controlStyles, HIDE_CONTROLS_MS, HOME_BAR } from '@/components/player/controls';
 import { OptionsPanel } from '@/components/player/options-panel';
 import { SeekBar } from '@/components/player/seek-bar';
 import { Skipped } from '@/components/player/skipped';
+import { SubtitleOverlay } from '@/components/player/subtitle-overlay';
 import { useActivity } from '@/components/player/use-activity';
 import { useTapSeek } from '@/components/player/use-tap-seek';
 import { Button, ErrorText } from '@/components/ui';
@@ -24,7 +26,7 @@ import { useFeature } from '@/lib/features';
 import { timesOf } from '@/lib/format';
 import { behindLabel, inWindow, neighbour } from '@/lib/live';
 import { store, stored } from '@/lib/preferences';
-import { colors, radius, space, text } from '@/theme';
+import { colors, radius, space, text as sizes } from '@/theme';
 
 /** Away from the app this long, the server may have let the stream go (it does after 3 minutes): it starts again. */
 const AWAY_MS = 2.5 * 60_000;
@@ -64,7 +66,7 @@ export function LivePlayer({
   const favorite = useFavorite();
   const [viewer] = useState(newViewer);
   const player = useVideoPlayer(null, (p) => {
-    p.timeUpdateEventInterval = 0.5;
+    p.timeUpdateEventInterval = 0.25;
   });
   const { info, source, failed, again } = useLiveStream(player, id, viewer);
   const { status } = useEvent(player, 'statusChange', { status: player.status });
@@ -171,27 +173,37 @@ export function LivePlayer({
     return () => sub.remove();
   }, [player, failed, again]);
 
-  // ---- Subtitles: the phone's player draws them ---------------------------------------------------------------------
+  // ---- Subtitles ----------------------------------------------------------------------------------------------------
 
-  const { availableSubtitleTracks: tracks } = useEvent(player, 'availableSubtitleTracksChange', {
-    availableSubtitleTracks: player.availableSubtitleTracks,
-  });
-  // Teletext often comes without subtitles: the server says so once the first ones came by.
+  const [subtitles, setSubtitles] = useState(() => stored('liveSubtitles', 'off') === 'on');
+  // The app draws those of a channel the server converts (from teletext)…
+  const converted = !!info?.converted;
+  const own = useLiveCues(converted ? source : null, subtitles, time);
+  // …once the first ones came by: teletext often comes without subtitles.
   const tells = useFeature('live-subtitles');
-  const unsure = tells && !!info?.converted && !info.subtitles && tracks.length > 0;
+  const told = tells && !!info?.subtitles;
   const signal = $api.useQuery(
     'get',
     '/api/livetv/channels/{id}/signal',
     { params: { path: { id } } },
-    { enabled: unsure && !!source, staleTime: 0, refetchInterval: (q) => (q.state.data?.subtitles ? false : 10_000) },
+    { enabled: tells && !told && !!own.track, staleTime: 0, refetchInterval: (q) => (q.state.data?.subtitles ? false : 10_000) },
   );
-  const texts = info?.converted && !(tells && (info.subtitles || signal.data?.subtitles)) ? [] : tracks;
-  const [subtitles, setSubtitles] = useState(() => stored('liveSubtitles', 'off') === 'on');
+  const ownTrack = told || (tells && signal.data?.subtitles) ? own.track : null;
+  // …and the phone's player those that a channel brings itself.
+  const { availableSubtitleTracks: tracks } = useEvent(player, 'availableSubtitleTracksChange', {
+    availableSubtitleTracks: player.availableSubtitleTracks,
+  });
   const [picked, setPicked] = useState<string | null>(null);
-  const track = subtitles ? (texts.find((t) => t.id === picked) ?? texts[0] ?? null) : null;
+  const texts = converted
+    ? ownTrack
+      ? [ownTrack]
+      : []
+    : tracks.map((t) => ({ key: t.id ?? t.label, label: t.label }));
+  const text = subtitles ? (texts.find((t) => t.key === picked) ?? texts[0] ?? null) : null;
+  const native = converted ? null : (tracks.find((t) => (t.id ?? t.label) === text?.key) ?? null);
   useEffect(() => {
-    if (source) setSubtitleTrack(player, track);
-  }, [player, source, track]);
+    if (source) setSubtitleTrack(player, native);
+  }, [player, source, native]);
 
   // ---- Taps ---------------------------------------------------------------------------------------------------------
 
@@ -214,6 +226,8 @@ export function LivePlayer({
   const edge = Math.max(insets.bottom, HOME_BAR);
   const sides = { paddingLeft: insets.left + space.lg, paddingRight: insets.right + space.lg };
   const tuning = !source && !failed;
+  // A channel the server converts gets its first seconds to rewind soon: the buttons keep their place meanwhile.
+  const rewinds = !!rewind || info?.converted !== false;
 
   return (
     <Pressable style={styles.page} onPress={rewind ? taps.onPress : toggle}>
@@ -246,7 +260,7 @@ export function LivePlayer({
             </View>
             {texts.length > 0 && !failed && (
               <Pressable onPress={() => setPanel('subtitles')} hitSlop={10} accessibilityLabel="Subtitles">
-                <MaterialIcons name={track ? 'closed-caption' : 'closed-caption-off'} size={26} color={colors.text} />
+                <MaterialIcons name={text ? 'closed-caption' : 'closed-caption-off'} size={26} color={colors.text} />
               </Pressable>
             )}
             {channel && <FavoriteButton channel={channel} onPress={favorite} color={colors.text} size={24} />}
@@ -269,8 +283,13 @@ export function LivePlayer({
               </View>
             ) : (
               <>
-                {rewind && (
-                  <Pressable onPress={() => seek(position - 10)} hitSlop={12} accessibilityLabel="Back 10 seconds">
+                {rewinds && (
+                  <Pressable
+                    onPress={() => seek(position - 10)}
+                    disabled={!rewind}
+                    hitSlop={12}
+                    style={!rewind && styles.off}
+                    accessibilityLabel="Back 10 seconds">
                     <Ionicons name="play-back" size={30} color={colors.text} />
                   </Pressable>
                 )}
@@ -289,7 +308,7 @@ export function LivePlayer({
                     <Ionicons name={isPlaying ? 'pause' : 'play'} size={48} color={colors.text} />
                   </Pressable>
                 )}
-                {rewind && (
+                {rewinds && (
                   <Pressable
                     onPress={() => seek(position + 10)}
                     disabled={!behind}
@@ -339,6 +358,9 @@ export function LivePlayer({
           </View>
         </View>
       )}
+      {text && converted && time != null && (
+        <SubtitleOverlay cues={own.cues} time={time / 1000} bottom={shown ? edge + 72 : 20} />
+      )}
       <Skipped streak={taps.streak} />
       {panel === 'channels' && (
         <ChannelPanel
@@ -354,12 +376,12 @@ export function LivePlayer({
           sections={[
             {
               title: 'Subtitles',
-              options: [{ key: 'off', label: 'Off' }, ...texts.map((t) => ({ key: t.id ?? t.label, label: t.label }))],
-              selected: track ? (track.id ?? track.label) : 'off',
+              options: [{ key: 'off', label: 'Off' }, ...texts],
+              selected: text?.key ?? 'off',
               onSelect: (key) => {
                 store('liveSubtitles', key === 'off' ? 'off' : 'on');
                 setSubtitles(key !== 'off');
-                setPicked(texts.find((t) => (t.id ?? t.label) === key)?.id ?? null);
+                setPicked(key === 'off' ? null : key);
               },
             },
           ]}
@@ -373,8 +395,8 @@ export function LivePlayer({
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#000' },
   center: { alignItems: 'center', justifyContent: 'center' },
-  title: { color: colors.text, fontSize: text.title, fontWeight: '600' },
-  sub: { color: colors.textMuted, fontSize: text.small },
+  title: { color: colors.text, fontSize: sizes.title, fontWeight: '600' },
+  sub: { color: colors.textMuted, fontSize: sizes.small },
   play: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   off: { opacity: 0.3 },
   failure: { alignItems: 'center', gap: space.md, maxWidth: 360 },
@@ -382,5 +404,5 @@ const styles = StyleSheet.create({
   bottom: { minHeight: 32, justifyContent: 'flex-end' },
   live: { flexDirection: 'row', alignItems: 'center', gap: space.xs, height: 32, paddingHorizontal: space.sm, borderRadius: radius },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  liveText: { color: colors.text, fontSize: text.small, fontWeight: '600' },
+  liveText: { color: colors.text, fontSize: sizes.small, fontWeight: '600' },
 });

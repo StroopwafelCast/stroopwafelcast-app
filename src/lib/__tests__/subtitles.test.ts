@@ -1,4 +1,4 @@
-import { activeCues, cueParts, parseVtt } from '../subtitles';
+import { activeCues, addCues, cueParts, parseVtt } from '../subtitles';
 
 const vtt = `WEBVTT
 
@@ -45,5 +45,28 @@ describe('cueParts', () => {
       { text: ' & ', i: false, b: false, u: false },
       { text: 'go', i: false, b: true, u: false },
     ]);
+  });
+});
+
+describe('live cues', () => {
+  it('keeps the speakers\' colours', () => {
+    expect(cueParts('<c.yellow>Is this the way?</c> <c.bg_blue.cyan>Yes</c><c.loud>!</c>')).toMatchObject([
+      { text: 'Is this the way?', colour: 'yellow' },
+      { text: ' ' },
+      { text: 'Yes', colour: 'cyan' },
+      { text: '!' },
+    ]);
+    expect(cueParts('<c.loud>!</c>')[0].colour).toBeUndefined();
+  });
+
+  it('joins the parts of a cue, in any order, once', () => {
+    const parts = [
+      { start: 2, end: 4, text: 'a' },
+      { start: 0.5, end: 2, text: 'a' },
+      { start: 4, end: 4.8, text: 'a' },
+      { start: 2, end: 4, text: 'a' },
+    ];
+    expect(addCues([], parts)).toEqual([{ start: 0.5, end: 4.8, text: 'a' }]);
+    expect(addCues([{ start: 0, end: 1, text: 'a' }], [{ start: 3, end: 4, text: 'a' }, { start: 1, end: 2, text: 'b' }])).toHaveLength(3);
   });
 });
