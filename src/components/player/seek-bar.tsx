@@ -29,6 +29,7 @@ export function SeekBar({
   onSeek,
   tip,
   preview,
+  label = clock,
 }: {
   duration: number;
   position: number;
@@ -38,6 +39,8 @@ export function SeekBar({
   /** The drag's moment, shown over the bar. */
   tip: number | null;
   preview?: Preview;
+  /** The drag's moment as text (a live channel: how far behind live). */
+  label?: (time: number) => string;
 }) {
   const bar = useRef<React.ComponentRef<typeof View>>(null);
   const box = useRef({ left: 0, width: 1 });
@@ -68,13 +71,25 @@ export function SeekBar({
           ))}
       </View>
       <View style={[styles.knob, { left: `${fraction * 100}%` }]} />
-      {tip != null && width > 0 && <Tip time={tip} duration={duration} width={width} preview={preview} />}
+      {tip != null && width > 0 && <Tip time={tip} label={label(tip)} duration={duration} width={width} preview={preview} />}
     </View>
   );
 }
 
 /** The moment over the bar, kept inside it at its ends. */
-function Tip({ time, duration, width, preview }: { time: number; duration: number; width: number; preview?: Preview }) {
+function Tip({
+  time,
+  label,
+  duration,
+  width,
+  preview,
+}: {
+  time: number;
+  label: string;
+  duration: number;
+  width: number;
+  preview?: Preview;
+}) {
   const thumb = preview?.at(time) ?? null;
   const picture = thumb && preview?.loaded.has(thumb.path) ? thumb : null;
   const boxWidth = picture ? THUMB_WIDTH : 56;
@@ -83,7 +98,7 @@ function Tip({ time, duration, width, preview }: { time: number; duration: numbe
   return (
     <View style={[styles.tip, { left, width: boxWidth }]} pointerEvents="none">
       {picture && preview && <Picture thumb={picture} source={preview.source(picture.path)} />}
-      <Text style={styles.tipText}>{clock(time)}</Text>
+      <Text style={styles.tipText}>{label}</Text>
     </View>
   );
 }
