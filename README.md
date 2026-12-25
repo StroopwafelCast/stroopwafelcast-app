@@ -1,8 +1,8 @@
 # StroopwafelCast for phones
 
-A native app for [StroopwafelCast](https://github.com/StroopwafelCast/stroopwafelcast): films and series from your own
-server, on Android and iPhone. Music stays with the music apps the server works with (Subsonic). The server's side of
-it (signing in with a token, what the app sends) is in the server's
+A native app for [StroopwafelCast](https://github.com/StroopwafelCast/stroopwafelcast): films, series and live TV from
+your own server, on Android and iPhone. Music stays with the music apps the server works with (Subsonic). The server's
+side of it (signing in with a token, what the app sends) is in the server's
 [docs/phone-app.md](https://github.com/StroopwafelCast/stroopwafelcast/blob/main/docs/phone-app.md).
 
 - **iPhone:** get it from the [App Store](https://apps.apple.com/app/stroopwafelcast/id6849316679).
@@ -35,6 +35,13 @@ CI also builds an APK of every push to `dev` (Actions → App → the run → Ar
   modules/downloads/ios`, as CI does. Seek previews and the place of black bars are saved with the download. Each
   download keeps its file's version: one that matches the server's plays instead of streaming, an outdated one can be
   updated. The server's side: its `docs/downloads.md`.
+- **Live TV** (`src/components/live`): a player of its own, with the film player's controls. It tells the time by the
+  server's clock (the dates in the channel's playlist), because Android and the iPhone count a live stream's time in
+  different ways. When a stream fails, the app reads the playlist and a segment itself. It asks the server for a
+  conversion only when both come in, because the server then converts the channel for everyone. The app draws the
+  subtitles of converted channels itself, because Android's player leaves the speakers' colours out.
+- **A server to test with:** `scripts/test-server.sh` starts the server from its repo with made-up films, series, channels
+  and a guide.
 
 ## Roadmap
 
@@ -72,6 +79,9 @@ What works now, and what's planned, roughly in order.
 - [x] Watching offline: progress and played or unplayed (marked in Downloads) kept on the phone and sent when the
   server answers again; something watched or marked elsewhere since wins
 - [x] iPhone, in the App Store
+- [x] Live TV: the channels with what is on, in groups and with favourites; pause, rewind and the broadcast's subtitles;
+  each channel's guide by day; what is on now on Home. On mobile data it asks first
+- [ ] Recording programmes and series, and watching the recordings
 - [ ] Tablets
 - [ ] The Play Store
 

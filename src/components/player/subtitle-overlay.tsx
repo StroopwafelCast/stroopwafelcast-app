@@ -1,6 +1,16 @@
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { activeCues, type Cue, cueParts } from '@/lib/subtitles';
+import { activeCues, type Cue, type CueColour, cueParts } from '@/lib/subtitles';
+
+/** The speakers' colours, as light as the web's: teletext's own are hard to read over a picture. */
+const CUE_COLOURS: Record<CueColour, string> = {
+  yellow: '#fde047',
+  lime: '#4ade80',
+  cyan: '#67e8f9',
+  red: '#f87171',
+  magenta: '#e879f9',
+  blue: '#60a5fa',
+};
 
 /** The cues at `time` (film time), `bottom` from the edge of the screen (higher while the controls show). */
 export function SubtitleOverlay({ cues, time, bottom }: { cues: Cue[]; time: number; bottom: number }) {
@@ -19,6 +29,7 @@ export function SubtitleOverlay({ cues, time, bottom }: { cues: Cue[]; time: num
                 fontStyle: part.i ? 'italic' : 'normal',
                 fontWeight: part.b ? '700' : '500',
                 textDecorationLine: part.u ? 'underline' : 'none',
+                ...(part.colour && { color: CUE_COLOURS[part.colour] }),
               }}>
               {part.text}
             </Text>

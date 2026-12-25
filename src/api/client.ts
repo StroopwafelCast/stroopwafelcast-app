@@ -17,6 +17,9 @@ export type ItemKind = Schemas['ItemKind'];
 export type ImageRef = Schemas['ImageRef'];
 export type HomeResponse = Schemas['HomeResponse'];
 export type PlaybackInfo = Schemas['PlaybackInfo'];
+export type LiveChannel = Schemas['LiveChannel'];
+export type ProgrammeSummary = Schemas['ProgrammeSummary'];
+export type GuideProgramme = Schemas['GuideProgramme'];
 
 /** How the server names this app in Administration's activity (its DeviceName): "StroopwafelCast app on Android". */
 export const userAgent = `StroopwafelCastApp/${Constants.expoConfig?.version ?? '0'} (${
