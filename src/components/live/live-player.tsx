@@ -55,11 +55,14 @@ export function LivePlayer({
   id,
   channels,
   onChannel,
+  onAgain,
 }: {
   id: string;
   /** The channels to go through: those of the group it was opened from. */
   channels: LiveChannel[];
   onChannel: (id: string) => void;
+  /** The same channel in a new player: one that was in the background for minutes can stay without a picture. */
+  onAgain: () => void;
 }) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -68,7 +71,7 @@ export function LivePlayer({
   const player = useVideoPlayer(null, (p) => {
     p.timeUpdateEventInterval = 0.25;
   });
-  const { info, source, failed, again } = useLiveStream(player, id, viewer);
+  const { info, source, failed } = useLiveStream(player, id, viewer);
   const { status } = useEvent(player, 'statusChange', { status: player.status });
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
   const channel = channels.find((c) => c.id === id) ?? info?.channel;
@@ -140,11 +143,7 @@ export function LivePlayer({
   const stale = useRef(false);
   function play() {
     wanted.current = true;
-    if (stale.current) {
-      stale.current = false;
-      again();
-      return;
-    }
+    if (stale.current) return onAgain();
     // Paused for longer than the window: from its oldest moment.
     if (rewind && rewind.time < rewind.window.start) seekTo(rewind.window.start);
     player.play();
@@ -167,11 +166,11 @@ export function LivePlayer({
       const long = Date.now() - away.current > AWAY_MS;
       away.current = null;
       if (long && !wanted.current) stale.current = true;
-      else if (failed || long) again();
+      else if (failed || long) onAgain();
       else if (wanted.current) player.play();
     });
     return () => sub.remove();
-  }, [player, failed, again]);
+  }, [player, failed, onAgain]);
 
   // ---- Subtitles ----------------------------------------------------------------------------------------------------
 
@@ -279,7 +278,7 @@ export function LivePlayer({
             {failed ? (
               <View style={styles.failure}>
                 <ErrorText>{failed}</ErrorText>
-                <Button title="Try again" variant="secondary" onPress={again} />
+                <Button title="Try again" variant="secondary" onPress={onAgain} />
               </View>
             ) : (
               <>

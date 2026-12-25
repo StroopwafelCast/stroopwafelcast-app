@@ -1,5 +1,5 @@
 import type { VideoPlayer, VideoPlayerStatus } from 'expo-video';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { ApiError, fetchClient, type Schemas, serverUrl, unwrap, userAgent } from '@/api/client';
@@ -174,13 +174,5 @@ export function useLiveStream(player: VideoPlayer, id: string, viewer: string) {
 
   useEffect(() => () => leave(id, viewer), [id, viewer]);
 
-  /** From the start: after a failure, or when the server has let the stream go meanwhile. */
-  const again = useCallback(() => {
-    tries.current = FIRST_TRY;
-    setFailed(null);
-    setSource(null);
-    setLoad({ convert: false, delay: 0 });
-  }, []);
-
-  return { info, source, failed, again };
+  return { info, source, failed };
 }

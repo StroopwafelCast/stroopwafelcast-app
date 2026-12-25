@@ -2,7 +2,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { NavigationBar } from 'expo-navigation-bar';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { LivePlayer } from '@/components/live/live-player';
@@ -15,6 +15,8 @@ import { colors, space, text } from '@/theme';
 export default function LiveRoute() {
   const { id: first, group } = useLocalSearchParams<{ id: string; group?: string }>();
   const [id, setId] = useState(first);
+  const [turn, setTurn] = useState(0);
+  const again = useCallback(() => setTurn((n) => n + 1), []);
   const channels = useChannels(true);
   const list = useMemo(() => inGroup(channels.data ?? [], group), [channels.data, group]);
   // Live TV has one size: on mobile data the app asks each time, also when the phone leaves Wi-Fi while watching.
@@ -36,7 +38,7 @@ export default function LiveRoute() {
           </View>
         </View>
       ) : (
-        <LivePlayer key={id} id={id} channels={list} onChannel={setId} />
+        <LivePlayer key={`${id} ${turn}`} id={id} channels={list} onChannel={setId} onAgain={again} />
       )}
     </View>
   );
