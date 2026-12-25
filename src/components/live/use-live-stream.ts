@@ -1,13 +1,14 @@
-import type { PlayerError, VideoPlayer, VideoPlayerStatus } from 'expo-video';
+import type { VideoPlayer, VideoPlayerStatus } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
 
 import { ApiError, fetchClient, type Schemas, serverUrl, unwrap, userAgent } from '@/api/client';
 import { afterFailure, FIRST_TRY, newestSegment, resolveLink, type Tries, variantOf } from '@/lib/live';
 
 export type LivePlayInfo = Schemas['LivePlayInfo'];
 
-/** Without a picture this long, the channel is asked for again. */
-const START_TIMEOUT_MS = 20_000;
+/** Without a picture this long, at the start or later, the channel is asked for again. */
+const STALL_MS = 20_000;
 /** A stream that played this long and breaks off starts with all its tries again. */
 const STABLE_MS = 30_000;
 /** A new channel waits at most this long until the server knows that the one before is left (its tuner is free then). */
@@ -111,8 +112,10 @@ export function useLiveStream(player: VideoPlayer, id: string, viewer: string) {
         );
       } catch (e) {
         if (gone) return;
-        // The server's own reason ("All tuners are in use.") is final: asking again gives the same one.
-        if (e instanceof ApiError) give(e.status === 404 ? 'This channel isn’t there any more.' : e.message);
+        // The server's own reason ("All tuners are in use.") is final: asking again gives the same one. An answer
+        // without a reason comes from a proxy in front of a server that is down for a moment.
+        if (e instanceof ApiError && e.status === 404) give('This channel isn’t there any more.');
+        else if (e instanceof ApiError && e.problem?.title) give(e.message);
         else void fail('The server doesn’t answer.');
         return;
       }
@@ -122,26 +125,32 @@ export function useLiveStream(player: VideoPlayer, id: string, viewer: string) {
       if (next.channel.kind === 'Unsupported' || !next.url) return give('This channel’s stream can’t be played.');
       const url = serverUrl(next.url);
       const broken = () => void fail(tries.current.played ? 'The stream stopped.' : 'The channel couldn’t be loaded.', url);
-      stall = setTimeout(() => void fail('The channel didn’t start.'), START_TIMEOUT_MS);
+      stall = setTimeout(() => void fail('The channel didn’t start.'), STALL_MS);
       try {
         await player.replaceAsync({ uri: url, headers: streamHeaders, contentType: 'hls', metadata: { title: next.channel.name } });
       } catch {
         return broken();
       }
       if (gone || over) return;
-      const follow = (status: VideoPlayerStatus, _error?: PlayerError) => {
+      const follow = (status: VideoPlayerStatus) => {
         if (status === 'error') return broken();
-        if (status !== 'readyToPlay' || playedAt || over) return;
-        // Android plays the sound alone when it has no decoder for the picture.
-        const pictures = player.availableVideoTracks;
-        if (!next.converted && pictures.length && pictures.every((t) => t.isSupported === false)) return broken();
-        playedAt = Date.now();
+        // The iPhone's player can wait for data forever.
+        if (status === 'loading' && playedAt && !over) {
+          clearTimeout(stall);
+          stall = setTimeout(() => void fail('The stream stopped.'), STALL_MS);
+        }
+        if (status !== 'readyToPlay' || over) return;
         clearTimeout(stall);
+        if (playedAt) return;
+        // Android plays the sound alone when it has no decoder for the picture. (The iPhone's answer can be "not known".)
+        const pictures = Platform.OS === 'android' && !next.converted ? player.availableVideoTracks : [];
+        if (pictures.length && pictures.every((t) => t.isSupported === false)) return broken();
+        playedAt = Date.now();
         tries.current = { ...tries.current, played: true };
         setSource(url);
       };
       listeners.push(
-        player.addListener('statusChange', ({ status, error }) => follow(status, error)),
+        player.addListener('statusChange', ({ status }) => follow(status)),
         player.addListener('playToEnd', () => {
           if (!playedAt || over || gone) return;
           if (player.duration >= SLATE_SECONDS) return give('The broadcast has ended.');
