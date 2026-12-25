@@ -15,8 +15,13 @@ import { colors, space, text } from '@/theme';
 export default function LiveRoute() {
   const { id: first, group } = useLocalSearchParams<{ id: string; group?: string }>();
   const [id, setId] = useState(first);
-  const [turn, setTurn] = useState(0);
-  const again = useCallback(() => setTurn((n) => n + 1), []);
+  /** Each turn is a new player for the same channel, which goes on `from` where the one before was. */
+  const [again, setAgain] = useState<{ turn: number; from?: number }>({ turn: 0 });
+  const onAgain = useCallback((from?: number) => setAgain(({ turn }) => ({ turn: turn + 1, from })), []);
+  const onChannel = (next: string) => {
+    setId(next);
+    setAgain({ turn: 0 });
+  };
   const channels = useChannels(true);
   const list = useMemo(() => inGroup(channels.data ?? [], group), [channels.data, group]);
   // Live TV has one size: on mobile data the app asks each time, also when the phone leaves Wi-Fi while watching.
@@ -38,7 +43,14 @@ export default function LiveRoute() {
           </View>
         </View>
       ) : (
-        <LivePlayer key={`${id} ${turn}`} id={id} channels={list} onChannel={setId} onAgain={again} />
+        <LivePlayer
+          key={`${id} ${again.turn}`}
+          id={id}
+          channels={list}
+          onChannel={onChannel}
+          from={again.from}
+          onAgain={onAgain}
+        />
       )}
     </View>
   );

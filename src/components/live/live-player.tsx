@@ -28,8 +28,11 @@ import { behindLabel, inWindow, neighbour } from '@/lib/live';
 import { store, stored } from '@/lib/preferences';
 import { colors, radius, space, text as sizes } from '@/theme';
 
-/** Away from the app this long, the server may have let the stream go (it does after 3 minutes): it starts again. */
-const AWAY_MS = 2.5 * 60_000;
+/**
+ * Away from the app this long, the channel opens in a new player: after minutes in the background, Android's player says
+ * it plays but its picture stands still. After 3 minutes the server has let the stream go as well.
+ */
+const AWAY_MS = 30_000;
 /** A relayed channel with less than this to rewind only plays live. */
 const REWIND_MIN_MS = 60_000;
 /** How far behind the newest picture a channel starts: kept between these, whatever the first moments say. */
@@ -55,14 +58,17 @@ export function LivePlayer({
   id,
   channels,
   onChannel,
+  from,
   onAgain,
 }: {
   id: string;
   /** The channels to go through: those of the group it was opened from. */
   channels: LiveChannel[];
   onChannel: (id: string) => void;
-  /** The same channel in a new player: one that was in the background for minutes can stay without a picture. */
-  onAgain: () => void;
+  /** Where the player before this one was, by the server's clock: it goes on from there if the stream still has it. */
+  from?: number;
+  /** The same channel in a new player. */
+  onAgain: (from?: number) => void;
 }) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -93,11 +99,15 @@ export function LivePlayer({
   const windowAt = useLiveWindow(source, controls);
   const [now, setNow] = useState(Date.now);
   const [at, setAt] = useState<{ source: string; time: number } | null>(null);
+  /** The same time, for the player after this one. */
+  const place = useRef(from);
   useEffect(() => {
     if (!source) return;
     const sub = player.addListener('timeUpdate', ({ currentLiveTimestamp }) => {
       setNow(Date.now());
-      if (currentLiveTimestamp != null) setAt({ source, time: currentLiveTimestamp });
+      if (currentLiveTimestamp == null) return;
+      setAt({ source, time: currentLiveTimestamp });
+      place.current = currentLiveTimestamp;
     });
     return () => sub.remove();
   }, [player, source]);
@@ -127,13 +137,21 @@ export function LivePlayer({
   /** To a moment on the server's clock. The iPhone counts the player's own time otherwise than Android: so by a step. */
   function seekTo(target: number) {
     setTouched((n) => n + 1);
-    const from = player.currentLiveTimestamp;
-    if (!rewind || !source || from == null) return;
+    const current = player.currentLiveTimestamp;
+    if (!rewind || !source || current == null) return;
     const to = inWindow(target, rewind.window, rewind.live);
-    player.seekBy((to - from) / 1000);
+    player.seekBy((to - current) / 1000);
     setAt({ source, time: to });
+    place.current = to;
   }
   const seek = (seconds: number) => rewind && seekTo(rewind.window.start + seconds * 1000);
+  const back = useRef(from);
+  useEffect(() => {
+    const to = back.current;
+    if (to == null || live == null) return;
+    back.current = undefined;
+    if (rewind && to > rewind.window.start) seekTo(to);
+  });
 
   // ---- Play and pause -----------------------------------------------------------------------------------------------
 
@@ -143,7 +161,7 @@ export function LivePlayer({
   const stale = useRef(false);
   function play() {
     wanted.current = true;
-    if (stale.current) return onAgain();
+    if (stale.current) return onAgain(place.current);
     // Paused for longer than the window: from its oldest moment.
     if (rewind && rewind.time < rewind.window.start) seekTo(rewind.window.start);
     player.play();
@@ -166,7 +184,7 @@ export function LivePlayer({
       const long = Date.now() - away.current > AWAY_MS;
       away.current = null;
       if (long && !wanted.current) stale.current = true;
-      else if (failed || long) onAgain();
+      else if (failed || long) onAgain(place.current);
       else if (wanted.current) player.play();
     });
     return () => sub.remove();
@@ -278,7 +296,7 @@ export function LivePlayer({
             {failed ? (
               <View style={styles.failure}>
                 <ErrorText>{failed}</ErrorText>
-                <Button title="Try again" variant="secondary" onPress={onAgain} />
+                <Button title="Try again" variant="secondary" onPress={() => onAgain()} />
               </View>
             ) : (
               <>
