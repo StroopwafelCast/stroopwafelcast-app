@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import type { ColorValue } from 'react-native';
 
+import { useChannels } from '@/components/live/use-live';
 import { downloadsAvailable } from '@/lib/downloads';
 import { colors } from '@/theme';
 
@@ -17,6 +18,7 @@ const icon = (name: IconName) =>
   };
 
 export default function TabLayout() {
+  const channels = useChannels();
   return (
     <Tabs
       screenOptions={{
@@ -28,6 +30,11 @@ export default function TabLayout() {
       }}>
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home-outline') }} />
       <Tabs.Screen name="libraries" options={{ title: 'Libraries', tabBarIcon: icon('albums-outline') }} />
+      {/* Only where this person has channels. */}
+      <Tabs.Screen
+        name="live"
+        options={{ title: 'Live TV', tabBarIcon: icon('tv-outline'), href: channels.data?.length ? undefined : null }}
+      />
       <Tabs.Screen name="search" options={{ title: 'Search', tabBarIcon: icon('search-outline') }} />
       {/* What's on the phone, also from older servers and without a connection; not where downloads don't work. */}
       <Tabs.Screen

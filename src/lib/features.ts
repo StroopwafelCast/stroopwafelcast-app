@@ -17,7 +17,8 @@ export type Feature =
   | 'picture-area'
   | 'device-notices'
   | 'disc-extras'
-  | 'provider-sign-in';
+  | 'provider-sign-in'
+  | 'live-subtitles';
 
 /** Whether the server lists the feature; false while its features haven't been read. */
 export function hasFeature(server: Server | null, feature: Feature): boolean {
