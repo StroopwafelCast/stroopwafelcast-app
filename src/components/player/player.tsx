@@ -8,10 +8,12 @@ import { AppState, BackHandler, PixelRatio, Platform, Pressable, StyleSheet, Tex
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { $api, ApiError, fetchClient, type PlaybackInfo, serverHeaders, serverUrl, unwrap } from '@/api/client';
+import { controlStyles, HIDE_CONTROLS_MS, HOME_BAR } from '@/components/player/controls';
 import { OptionsPanel, type Section } from '@/components/player/options-panel';
 import { SeekBar } from '@/components/player/seek-bar';
 import { DiscSubtitles, useDiscUnits } from '@/components/player/disc-subtitles';
 import { PictureSubtitles, usePictureUnits } from '@/components/player/picture-subtitles';
+import { Skipped } from '@/components/player/skipped';
 import { SubtitleOverlay } from '@/components/player/subtitle-overlay';
 import { UpNext } from '@/components/player/up-next';
 import { useActivity } from '@/components/player/use-activity';
@@ -45,7 +47,6 @@ import { mediaCapabilities } from '../../../modules/media-caps';
 /** Without data this long, the next method is tried. */
 const STALL_MS = 15_000;
 const PROGRESS_EVERY_MS = 10_000;
-const HIDE_CONTROLS_MS = 4_000;
 /** A converted stream paused this long restarts on play: the server ends a copy that can't write for 10 minutes… */
 const LONG_PAUSE_MS = 9 * 60_000;
 /** …and a transcode after 3 (it holds the GPU); restarting is quick. */
@@ -53,8 +54,6 @@ const TRANSCODE_LONG_PAUSE_MS = 2.5 * 60_000;
 
 /** The iPhone plays converted streams only as HLS: its player doesn't play an MP4 without an end. */
 const ONLY_HLS = Platform.OS === 'ios';
-/** Android's home bar (its pill): hidden in the player, so it has no inset there, but its gesture still works. */
-const HOME_BAR = Platform.OS === 'android' ? 24 : 0;
 /** Read ahead of an HLS stream (seconds): the server makes about a minute, and keeps what was played for two. */
 const HLS_BUFFER = 50;
 
@@ -712,12 +711,12 @@ export function Player({
         </View>
       )}
       {controls && (
-        <View style={[StyleSheet.absoluteFill, styles.overlay]}>
-          <View style={[styles.top, sides]}>
+        <View style={[StyleSheet.absoluteFill, controlStyles.overlay]}>
+          <View style={[controlStyles.top, sides]}>
             <Pressable onPress={leave} hitSlop={10} accessibilityLabel="Back">
               <Ionicons name="chevron-back" size={26} color={colors.text} />
             </Pressable>
-            <Text style={styles.title} numberOfLines={1}>
+            <Text style={controlStyles.title} numberOfLines={1}>
               {title}
             </Text>
             {playing && (
@@ -748,7 +747,7 @@ export function Player({
               </Pressable>
             )}
           </View>
-          <View style={styles.middle}>
+          <View style={controlStyles.middle}>
             <Pressable onPress={() => seek(position - 10)} hitSlop={12} accessibilityLabel="Back 10 seconds">
               <Ionicons name="play-back" size={30} color={colors.text} />
             </Pressable>
@@ -768,8 +767,8 @@ export function Player({
               <Ionicons name="play-forward" size={30} color={colors.text} />
             </Pressable>
           </View>
-          <View style={[styles.bottom, sides, { paddingBottom: edge + space.lg }]}>
-            <Text style={styles.time}>{clock(shown)}</Text>
+          <View style={[controlStyles.bottom, sides, { paddingBottom: edge + space.lg }]}>
+            <Text style={controlStyles.time}>{clock(shown)}</Text>
             <SeekBar
               duration={info.duration}
               position={shown}
@@ -782,7 +781,7 @@ export function Player({
                 seek(to);
               }}
             />
-            <Text style={styles.time}>{clock(info.duration)}</Text>
+            <Text style={controlStyles.time}>{clock(info.duration)}</Text>
           </View>
         </View>
       )}
@@ -828,15 +827,7 @@ export function Player({
           onCancel={() => (upNext === 'ended' ? router.back() : setUpNext(false))}
         />
       )}
-      {taps.streak && (
-        <View
-          style={[styles.skipped, taps.streak.side < 0 ? { left: insets.left + width / 12 } : { right: insets.right + width / 12 }]}
-          pointerEvents="none">
-          {taps.streak.side < 0 && <Ionicons name="play-back" size={18} color={colors.text} />}
-          <Text style={styles.skippedText}>{taps.streak.seconds} s</Text>
-          {taps.streak.side > 0 && <Ionicons name="play-forward" size={18} color={colors.text} />}
-        </View>
-      )}
+      <Skipped streak={taps.streak} />
       {panel && <OptionsPanel sections={sections} onClose={() => setPanel(null)} />}
     </Pressable>
   );
@@ -846,14 +837,8 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#000' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.md, padding: space.xl },
   checking: { color: colors.textMuted, fontSize: text.small },
-  overlay: { backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'space-between' },
-  top: { flexDirection: 'row', alignItems: 'center', gap: space.lg, paddingTop: space.lg },
-  title: { color: colors.text, fontSize: text.title, fontWeight: '600', flex: 1 },
   discMenu: { flexDirection: 'row', alignItems: 'center', gap: space.xs, height: 40 },
   discMenuText: { color: colors.text, fontSize: text.body, fontWeight: '500' },
-  middle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 56 },
-  bottom: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  time: { color: colors.text, fontSize: text.small, fontVariant: ['tabular-nums'], minWidth: 44, textAlign: 'center' },
   notice: { position: 'absolute', alignSelf: 'center', color: colors.danger, fontSize: text.small },
   skip: {
     position: 'absolute',
@@ -868,17 +853,4 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   skipText: { color: colors.text, fontSize: text.body, fontWeight: '500' },
-  skipped: {
-    position: 'absolute',
-    top: '50%',
-    marginTop: -20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    height: 40,
-    paddingHorizontal: space.md,
-    borderRadius: 20,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-  },
-  skippedText: { color: colors.text, fontSize: text.body, fontWeight: '600', fontVariant: ['tabular-nums'] },
 });

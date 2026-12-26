@@ -35,3 +35,9 @@ export function userImageSource(person: { id: string; imageHash?: string | null 
   const path = userImagePath(person);
   return path ? { uri: serverUrl(path), headers: serverHeaders(), cacheKey: path } : null;
 }
+
+/** An expo-image source for a programme's picture from the guide, with the token. */
+export function programmeSource(id: number, width: number) {
+  const path = `/api/livetv/programmes/${id}/image?w=${widthBucket(PixelRatio.getPixelSizeForLayoutSize(width))}`;
+  return { uri: serverUrl(path), headers: serverHeaders() };
+}

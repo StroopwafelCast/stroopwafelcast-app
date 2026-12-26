@@ -39,3 +39,21 @@ export function episodeLabel(item: {
       : `E${item.episodeNumber}`;
   return item.seasonNumber != null ? `S${item.seasonNumber}:${episodes}` : episodes;
 }
+
+const timeOfDay = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+const dayName = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric' });
+
+/** 20:30, as the phone writes it. */
+export function timeOf(value: string): string {
+  return timeOfDay.format(new Date(value));
+}
+
+/** "20:00 – 20:30". */
+export function timesOf(programme: { start: string; end: string }): string {
+  return `${timeOf(programme.start)} – ${timeOf(programme.end)}`;
+}
+
+/** "Today", "Tomorrow", else "Sat 27", for a local midnight. */
+export function dayLabel(day: Date, offset: number): string {
+  return offset === 0 ? 'Today' : offset === 1 ? 'Tomorrow' : dayName.format(day);
+}

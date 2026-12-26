@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # A StroopwafelCast server for trying the app: the server repo's API (built from ../stroopwafelcast, or $SERVER) on a scratch
 # data folder with generated media under invented names, on http://localhost:5197 (the emulator: http://10.0.2.2:5197).
-# TMDB, the TV stick, the RTL-SDR and discovery are off. Sign in with tester / tester-password.
+# Live TV: the server's simulated TV stick (its web/e2e/make-dvb.mjs, needs Node), with four made-up channels and a
+# made-up guide. TMDB, the real TV stick, the RTL-SDR and discovery are off. Sign in with tester / tester-password.
 # Usage: scripts/test-server.sh [work folder, default /tmp/stroopwafelcast-app-test]. Stop it with Ctrl+C.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -72,12 +73,15 @@ done
 
 mkdir -p "$WORK/data" "$WORK/sticks"
 echo '{"devices":[]}' > "$WORK/sticks/none.json"
+mkdir -p "$WORK/tuner"
+[ -f "$WORK/tuner/tuners.json" ] || node "$SERVER/web/e2e/make-dvb.mjs" "$FF" "$WORK/tuner"
+node "$(dirname "$0")/make-guide.mjs" "$WORK/guide.xml"
 
 (cd "$SERVER" && MSBUILDDISABLENODEREUSE=1 dotnet build src/StroopwafelCast.Api -v q -nologo > "$WORK/build.log" 2>&1) \
   || { echo "The API didn't build: $WORK/build.log" >&2; exit 1; }
 
 env ASPNETCORE_ENVIRONMENT=Development STROOPWAFELCAST_DATA_DIR="$WORK/data" StroopwafelCast__FfmpegDir="$SERVER/.tools/ffmpeg" \
-  StroopwafelCast__LiveTv__Tuners__Simulate="$WORK/sticks/none.json" \
+  StroopwafelCast__LiveTv__Tuners__Simulate="$WORK/tuner/tuners.json" \
   StroopwafelCast__Radio__Tuners__Simulate="$WORK/sticks/none.json" \
   StroopwafelCast__Tmdb__BaseUrl=http://127.0.0.1:9/3/ StroopwafelCast__Tmdb__ImageBaseUrl=http://127.0.0.1:9/t/p/ \
   StroopwafelCast__MusicInfo__Enabled=false StroopwafelCast__Discovery__Enabled=false \
@@ -87,19 +91,37 @@ API=$!
 trap 'kill $API 2>/dev/null' EXIT
 for _ in $(seq 1 120); do curl -sf "http://localhost:$PORT/api/health" >/dev/null && break; sleep 1; done
 
-# First run: the administrator, a user to sign in with, and the two libraries.
-if [ "$(curl -sf "http://localhost:$PORT/api/setup/status" | grep -o '"isSetupComplete":[a-z]*')" = '"isSetupComplete":false' ]; then
-  JAR="$WORK/cookies"
-  curl -sf -c "$JAR" -H 'X-StroopwafelCast-Request: 1' -H 'Content-Type: application/json' \
-    -d '{"username":"admin","password":"admin-password-test"}' "http://localhost:$PORT/api/setup" >/dev/null
-  curl -sf -b "$JAR" -H 'X-StroopwafelCast-Request: 1' -H 'Content-Type: application/json' \
-    -d '{"username":"tester","password":"tester-password","isAdmin":false}' "http://localhost:$PORT/api/users" >/dev/null
+JAR="$WORK/cookies"
+api() { curl -sf -b "$JAR" -c "$JAR" -H 'X-StroopwafelCast-Request: 1' -H 'Content-Type: application/json' "$@"; }
+URL="http://localhost:$PORT/api"
+# First run: the administrator, a user to sign in with, the two libraries, and live TV.
+if [ "$(curl -sf "$URL/setup/status" | grep -o '"isSetupComplete":[a-z]*')" = '"isSetupComplete":false' ]; then
+  api -d '{"username":"admin","password":"admin-password-test"}' "$URL/setup" >/dev/null
+  api -d '{"username":"tester","password":"tester-password","isAdmin":false}' "$URL/users" >/dev/null
   for lib in "Films:Movies:$M/Films" "Series:Shows:$M/Series"; do
     IFS=: read -r name type path <<< "$lib"
-    curl -sf -b "$JAR" -H 'X-StroopwafelCast-Request: 1' -H 'Content-Type: application/json' \
-      -d "{\"name\":\"$name\",\"type\":\"$type\",\"paths\":[\"$path\"],\"fetchFromInternet\":false}" \
-      "http://localhost:$PORT/api/libraries" >/dev/null
+    api -d "{\"name\":\"$name\",\"type\":\"$type\",\"paths\":[\"$path\"],\"fetchFromInternet\":false}" "$URL/libraries" >/dev/null
   done
+  # The simulated stick: adding it scans, then every channel found is added.
+  id_of() { grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4; }
+  TUNER=$(api -d '{"name":"Antenna","deviceKey":"sim:e2e"}' "$URL/livetv/tuners" | id_of)
+  for _ in $(seq 1 60); do
+    SCAN=$(api "$URL/livetv/tuners/$TUNER/scan" || true)
+    case "$SCAN" in *'"scanning":false'*) break ;; esac
+    sleep 0.5
+  done
+  KEYS=$(grep -o '"key":"[^"]*"' <<< "$SCAN" | cut -d: -f2- | paste -sd,)
+  api -d "{\"channels\":[$KEYS]}" "$URL/livetv/tuners/$TUNER/scan/add" >/dev/null
+  # The guide, on each channel by its name.
+  GUIDE=$(api -d "{\"name\":\"Guide\",\"location\":\"$WORK/guide.xml\",\"refreshHours\":null,\"sortOrder\":null}" "$URL/livetv/guides" | id_of)
+  api "$URL/livetv/channels" | grep -o '"id":"[^"]*","number":"[^"]*","name":"[^"]*"' | while IFS='"' read -r _ _ _ channel _ _ _ _ _ _ _ name _; do
+    api -X PUT -d "{\"hidden\":null,\"guide\":{\"mode\":\"Manual\",\"sourceId\":\"$GUIDE\",\"xmltvId\":\"${name,,}.test\"}}" "$URL/livetv/channels/$channel" >/dev/null
+  done
+else
+  # The guide is around now again.
+  api -d '{"username":"admin","password":"admin-password-test"}' "$URL/auth/login" >/dev/null
+  GUIDE=$(api "$URL/livetv/sources" | sed 's/.*"guides"://' | grep -o '"id":"[^"]*","name":"Guide"' | cut -d'"' -f4)
+  api -X POST "$URL/livetv/guides/$GUIDE/refresh" >/dev/null
 fi
 echo "Server on http://localhost:$PORT (emulator: http://10.0.2.2:$PORT). Log: $WORK/api.log"
 wait $API

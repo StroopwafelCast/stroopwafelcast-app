@@ -7,20 +7,24 @@ import type { Method } from '@/lib/stream';
 const HEARTBEAT_MS = 15_000;
 const METHODS = { direct: 'Direct', remux: 'Remux', audio: 'Audio', transcode: 'Transcode' } as const;
 
-type State = { player: string; itemId: string; paused: boolean; method: Method | undefined; position: () => number };
+type State = { player: string; paused: boolean } & (
+  | { itemId: string; method: Method | undefined; position: () => number }
+  | { channelId: string }
+);
 
 function send(state: State, stopped = false) {
+  const film = 'itemId' in state ? state : null;
   fetchClient
     .POST('/api/activity', {
       body: {
         player: state.player,
-        kind: 'Video',
-        itemId: state.itemId,
-        channelId: null,
+        kind: film ? 'Video' : 'Live',
+        itemId: film?.itemId ?? null,
+        channelId: 'channelId' in state ? state.channelId : null,
         stationId: null,
-        positionTicks: stopped ? null : secondsToTicks(state.position()),
+        positionTicks: stopped || !film ? null : secondsToTicks(film.position()),
         paused: state.paused,
-        method: stopped || !state.method ? null : METHODS[state.method],
+        method: stopped || !film?.method ? null : METHODS[film.method],
         stopped,
       },
     })
@@ -36,7 +40,8 @@ export function useActivity(state: State) {
   useEffect(() => {
     latest.current = state;
   });
-  const { paused, method } = state;
+  const { paused } = state;
+  const method = 'method' in state ? state.method : undefined;
   useEffect(() => {
     send(latest.current);
     const timer = setInterval(() => send(latest.current), HEARTBEAT_MS);
