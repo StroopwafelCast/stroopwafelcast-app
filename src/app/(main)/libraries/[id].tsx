@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { $api } from '@/api/client';
 import { PosterCard } from '@/components/cards';
+import { MusicLibrary } from '@/components/music/music-library';
 import { TopBar } from '@/components/top-bar';
 import { Failed, Loading, Muted } from '@/components/ui';
 import { colors, space, text } from '@/theme';
@@ -38,6 +39,7 @@ export default function LibraryPage() {
   const libraries = $api.useQuery('get', '/api/libraries');
   const library = libraries.data?.find((l) => l.id === id);
   // One page for every library: the key starts another one with its own sorting, at its top.
+  if (library?.type === 'Music') return <MusicLibrary key={id} id={id} name={library.name} />;
   return <VideoLibrary key={id} id={id} name={library?.name ?? ''} />;
 }
 

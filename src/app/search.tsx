@@ -4,9 +4,10 @@ import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { $api, type ImageRef } from '@/api/client';
+import { $api, fetchClient, type ImageRef, unwrap } from '@/api/client';
 import { BackButton } from '@/components/top-bar';
 import { Failed, Loading, Muted } from '@/components/ui';
+import { playTracks } from '@/lib/audio';
 import { episodeLabel } from '@/lib/format';
 import { imageSource } from '@/lib/images';
 import { colors, controlHeight, radius, space, text } from '@/theme';
@@ -25,17 +26,19 @@ function Hit({
   title,
   sub,
   round,
+  square,
   onPress,
 }: {
   image?: ImageRef | null;
   title: string;
   sub?: string | null;
   round?: boolean;
+  square?: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.hit, pressed && { opacity: 0.7 }]}>
-      <View style={[styles.hitImage, round && { borderRadius: 20 }]}>
+      <View style={[styles.hitImage, (round || square) && { height: 40 }, round && { borderRadius: 20 }]}>
         {image && <Image source={imageSource(image, 40)} style={StyleSheet.absoluteFill} contentFit="cover" />}
       </View>
       <View style={{ flex: 1 }}>
@@ -56,6 +59,12 @@ function Group({ title, children }: { title: string; children: React.ReactNode[]
       {children}
     </View>
   );
+}
+
+async function playSong(id: string) {
+  Keyboard.dismiss();
+  const tracks = await unwrap(fetchClient.POST('/api/music/tracks/lookup', { body: { ids: [id] } })).catch(() => []);
+  playTracks(tracks, 0);
 }
 
 export default function Search() {
@@ -146,11 +155,29 @@ export default function Search() {
                   />
                 ))}
               </Group>
+              <Group title="Artists">
+                {data.artists.map((h) => (
+                  <Hit key={h.id} image={h.image} title={h.title} round onPress={() => router.push(`/artists/${h.id}`)} />
+                ))}
+              </Group>
+              <Group title="Albums">
+                {data.albums.map((h) => (
+                  <Hit key={h.id} image={h.image} title={h.title} sub={h.subtitle} square onPress={() => router.push(`/albums/${h.id}`)} />
+                ))}
+              </Group>
+              <Group title="Songs">
+                {data.tracks.map((h) => (
+                  <Hit key={h.id} image={h.image} title={h.title} sub={h.subtitle} square onPress={() => void playSong(h.id)} />
+                ))}
+              </Group>
               {!data.movies.length &&
                 !data.series.length &&
                 !data.episodes.length &&
                 !data.people.length &&
-                !data.collections.length && <Muted>Nothing found</Muted>}
+                !data.collections.length &&
+                !data.artists.length &&
+                !data.albums.length &&
+                !data.tracks.length && <Muted>Nothing found</Muted>}
             </>
           )}
         </ScrollView>

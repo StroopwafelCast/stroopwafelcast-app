@@ -1,8 +1,7 @@
 # StroopwafelCast for phones
 
-A native app for [StroopwafelCast](https://github.com/StroopwafelCast/stroopwafelcast): films, series and live TV from
-your own server, on Android and iPhone. Music stays with the music apps the server works with (Subsonic). The server's
-side of it (signing in with a token, what the app sends) is in the server's
+A native app for [StroopwafelCast](https://github.com/StroopwafelCast/stroopwafelcast): films, series, live TV,
+music and radio from your own server, on Android and iPhone. The server's side of it (signing in with a token, what the app sends) is in the server's
 [docs/phone-app.md](https://github.com/StroopwafelCast/stroopwafelcast/blob/main/docs/phone-app.md).
 
 - **iPhone:** get it from the [App Store](https://apps.apple.com/app/stroopwafelcast/id6849316679).
@@ -29,7 +28,7 @@ CI also builds an APK of every push to `dev` (Actions → App → the run → Ar
   writes the seek index into it at the end (`Mp4Walker`, tested with `./gradlew :downloads:testDebugUnitTest` in
   `android/`, as CI does). **On the iPhone** the same downloader is in Swift (`modules/downloads/ios`). On iOS 26 and
   later it runs in a continued processing task: it goes on in the background and with the phone locked, with its
-  progress on the Lock Screen. A tap on the progress opens the Downloads tab. Before iOS 26 it runs while the app is
+  progress on the Lock Screen. A tap on the progress opens the Downloads page. Before iOS 26 it runs while the app is
   open. When iOS or the person stops it, it goes on when the app opens. At the end it makes a normal MP4 of the file,
   because AVPlayer does not open every fragmented HEVC film. Test it with `swift test --package-path
   modules/downloads/ios`, as CI does. Seek previews and the place of black bars are saved with the download. Each
@@ -40,8 +39,19 @@ CI also builds an APK of every push to `dev` (Actions → App → the run → Ar
   different ways. When a stream fails, the app reads the playlist and a segment itself. It asks the server for a
   conversion only when both come in, because the server then converts the channel for everyone. The app draws the
   subtitles of converted channels itself, because Android's player leaves the speakers' colours out.
-- **A server to test with:** `scripts/test-server.sh` starts the server from its repo with made-up films, series, channels
-  and a guide.
+- **The sidebar** (`src/components/sidebar.tsx`) lists the pages in `src/app/(main)/`: Home, each library, Live TV, Radio
+  and Downloads. It is our own, because the drawer of expo-router uses a slow spring that cannot be changed.
+- **Music and radio** (`src/lib/audio`): one of the two plays at a time, and a film or a channel stops both. The bar under
+  the pages (`src/components/audio/mini-player.tsx`) and Now playing show what plays.
+  - **Music** plays through the playlist of expo-audio, so that next and previous work on the lock screen. The queue
+    is our own (`queue.ts`, the rules of the web app). The phone's playlist gets only the songs around the one that
+    plays. Change only what comes after that song: on the iPhone, any other change starts the song again.
+  - **A patch:** on Android, the playlist of expo-audio does not send the headers of a song, so the server refuses it.
+    `scripts/patch-expo-audio.mjs` adds them after `npm ci`. Gradle builds that module from source for this reason.
+  - **Timers** stop in the background on Android. Thus, the play count, Activity and the titles of a station follow the
+    updates of the player.
+- **A server to test with:** `scripts/test-server.sh` starts the server from its repo with made-up films, series, music,
+  channels, a guide and radio stations.
 
 ## Roadmap
 
@@ -64,7 +74,10 @@ What works now, and what's planned, roughly in order.
 - [x] Quality that follows the connection, from a speed test, and a limit on mobile data (720p unless changed in
   Account); a size picked in the player plays as picked
 - [x] Releases: versioned APKs on GitHub's releases page
-- [ ] Background play and picture-in-picture
+- [x] Music: albums, artists and songs, a queue with shuffle and repeat, favourites, and the lock screen's buttons
+- [x] Radio: the stations with what is on, in groups and with favourites
+- [ ] Playlists, lyrics and even loudness for music, a sleep timer, and the queue kept when the app closes
+- [ ] Films in the background and picture-in-picture
 - [x] Downloads, to watch without a connection: a film, an episode, a season or a series, at a quality picked each
   time and remembered as a ceiling (on mobile data it asks: now, or wait for Wi-Fi), fetched while the server
   converts them, and updated when the server's file changes
@@ -84,8 +97,6 @@ What works now, and what's planned, roughly in order.
 - [ ] Recording programmes and series, and watching the recordings
 - [ ] Tablets
 - [ ] The Play Store
-
-Not planned: music, which the music apps that speak Subsonic already do well.
 
 ## Building
 

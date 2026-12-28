@@ -130,6 +130,7 @@ function Menu() {
   const insets = useSafeAreaInsets();
   const { server } = useSession();
   const libraries = $api.useQuery('get', '/api/libraries');
+  const navigation = $api.useQuery('get', '/api/navigation');
   const channels = useChannels();
   const me = $api.useQuery('get', '/api/auth/me');
   const avatar = me.data && userImageSource(me.data);
@@ -150,8 +151,9 @@ function Menu() {
           const icon = LIBRARY_ICONS[library.type];
           return icon && <Entry key={library.id} href={`/libraries/${library.id}`} icon={icon} label={library.name} />;
         })}
-        {/* Only where this person has channels. */}
+        {/* Only where this person has channels, and where there are stations. */}
         {!!channels.data?.length && <Entry href="/live" icon="tv-outline" label="Live TV" />}
+        {navigation.data?.radio && <Entry href="/radio" icon="radio-outline" label="Radio" />}
         {/* What's on the phone, also from older servers and without a connection; not where downloads don't work. */}
         {downloadsAvailable && <Entry href="/downloads" icon="download-outline" label="Downloads" />}
       </ScrollView>

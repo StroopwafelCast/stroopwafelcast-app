@@ -11,6 +11,7 @@ export default function MainLayout() {
       <Tabs.Screen name="index" />
       <Tabs.Screen name="libraries/[id]" />
       <Tabs.Screen name="live" />
+      <Tabs.Screen name="radio" />
       <Tabs.Screen name="downloads" />
     </Tabs>
   );

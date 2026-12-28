@@ -58,6 +58,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-router',
     ['expo-splash-screen', { backgroundColor: background, image: './assets/images/splash-icon.png', imageWidth: 96 }],
     ['expo-video', { supportsBackgroundPlayback: false, supportsPictureInPicture: false }],
+    // Music and radio play on with the screen locked. The app never records.
+    ['expo-audio', { enableBackgroundPlayback: true, recordAudioAndroid: false, microphonePermission: false }],
     'expo-secure-store',
     // The camera only scans a TV's sign-in QR: no microphone.
     [
