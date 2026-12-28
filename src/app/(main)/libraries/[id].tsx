@@ -111,7 +111,7 @@ function VideoLibrary({ id, name }: { id: string; name: string }) {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
-  chips: { flexGrow: 0 },
+  chips: { flexGrow: 0, flexShrink: 0 },
   chipRow: { paddingHorizontal: space.lg, paddingBottom: space.md, gap: space.sm, alignItems: 'center' },
   chip: {
     height: 32,
