@@ -1,7 +1,8 @@
 # StroopwafelCast for phones
 
-A native app for [StroopwafelCast](https://github.com/StroopwafelCast/stroopwafelcast): films, series, live TV,
-music and radio from your own server, on Android and iPhone. The server's side of it (signing in with a token, what the app sends) is in the server's
+A native app for [StroopwafelCast](https://github.com/StroopwafelCast/stroopwafelcast): films, series, live TV, music and
+radio from your own server, on Android and iPhone. The server's side of it (signing in with a token, what the app sends)
+is in the server's
 [docs/phone-app.md](https://github.com/StroopwafelCast/stroopwafelcast/blob/main/docs/phone-app.md).
 
 - **iPhone:** get it from the [App Store](https://apps.apple.com/app/stroopwafelcast/id6849316679).
@@ -46,8 +47,9 @@ CI also builds an APK of every push to `dev` (Actions → App → the run → Ar
   - **Music** plays through the playlist of expo-audio, so that next and previous work on the lock screen. The queue
     is our own (`queue.ts`, the rules of the web app). The phone's playlist gets only the songs around the one that
     plays. Change only what comes after that song: on the iPhone, any other change starts the song again.
-  - **A patch:** on Android, the playlist of expo-audio does not send the headers of a song, so the server refuses it.
-    `scripts/patch-expo-audio.mjs` adds them after `npm ci`. Gradle builds that module from source for this reason.
+  - **A patch:** `scripts/patch-expo-audio.mjs` mends two bugs in the Android playlist of expo-audio after `npm ci`. It
+    did not send the headers of a song, so the server refused it. It also crashed when a song was added while another
+    one played. Gradle builds that module from source for this reason.
   - **Timers** stop in the background on Android. Thus, the play count, Activity and the titles of a station follow the
     updates of the player.
 - **A server to test with:** `scripts/test-server.sh` starts the server from its repo with made-up films, series, music,
