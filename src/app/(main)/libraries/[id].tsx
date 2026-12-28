@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { $api } from '@/api/client';
 import { PosterCard } from '@/components/cards';
-import { BackButton } from '@/components/top-bar';
+import { TopBar } from '@/components/top-bar';
 import { Failed, Loading, Muted } from '@/components/ui';
 import { colors, space, text } from '@/theme';
 
@@ -35,11 +35,17 @@ function Chip({ label, on, onPress, icon }: { label: string; on: boolean; onPres
 
 export default function LibraryPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const libraries = $api.useQuery('get', '/api/libraries');
+  const library = libraries.data?.find((l) => l.id === id);
+  // One page for every library: the key starts another one with its own sorting, at its top.
+  return <VideoLibrary key={id} id={id} name={library?.name ?? ''} />;
+}
+
+function VideoLibrary({ id, name }: { id: string; name: string }) {
   const { width } = useWindowDimensions();
   const [sort, setSort] = useState<Sort>('title');
   const [order, setOrder] = useState<Order>('asc');
   const [shown, setShown] = useState<Shown>('all');
-  const library = $api.useQuery('get', '/api/libraries/{id}', { params: { path: { id } } });
   const items = $api.useQuery('get', '/api/items', { params: { query: { libraryId: id, sort, order } } });
 
   const columns = Math.max(3, Math.floor((width - space.lg * 2 + space.md) / (110 + space.md)));
@@ -62,13 +68,8 @@ export default function LibraryPage() {
   }
 
   return (
-    <SafeAreaView style={styles.page} edges={['top']}>
-      <View style={styles.head}>
-        <BackButton />
-        <Text style={styles.title} numberOfLines={1}>
-          {library.data?.name ?? ''}
-        </Text>
-      </View>
+    <SafeAreaView style={styles.page} edges={['top', 'bottom']}>
+      <TopBar title={name} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips} contentContainerStyle={styles.chipRow}>
         {SORTS.map((s) => (
           <Chip
@@ -108,8 +109,6 @@ export default function LibraryPage() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
-  head: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm },
-  title: { color: colors.text, fontSize: text.heading, fontWeight: '700', flex: 1 },
   chips: { flexGrow: 0 },
   chipRow: { paddingHorizontal: space.lg, paddingBottom: space.md, gap: space.sm, alignItems: 'center' },
   chip: {

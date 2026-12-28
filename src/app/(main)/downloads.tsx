@@ -121,7 +121,7 @@ export default function Downloads() {
   const total = diskSpace();
 
   return (
-    <SafeAreaView style={styles.page} edges={['top']}>
+    <SafeAreaView style={styles.page} edges={['top', 'bottom']}>
       <TopBar title="Downloads" />
       {list.length === 0 ? (
         <View style={styles.empty}>

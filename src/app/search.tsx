@@ -1,10 +1,11 @@
 import { Image } from 'expo-image';
-import { router, useFocusEffect } from 'expo-router';
-import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
+import { router } from 'expo-router';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { $api, type ImageRef } from '@/api/client';
+import { BackButton } from '@/components/top-bar';
 import { Failed, Loading, Muted } from '@/components/ui';
 import { episodeLabel } from '@/lib/format';
 import { imageSource } from '@/lib/images';
@@ -64,18 +65,17 @@ export default function Search() {
   const search = $api.useQuery('get', '/api/search', { params: { query: { q } } }, { enabled: q.length >= 2 });
   const open = (id: string) => router.push(`/items/${id}`);
   const data = search.data;
-  // Opening the tab puts the cursor in the box (tabs stay mounted: autoFocus would only work the first time).
+  // The cursor is in the box once the page is there: Android shows no keyboard for a box that isn't yet (autoFocus).
   const input = useRef<ComponentRef<typeof TextInput>>(null);
-  useFocusEffect(
-    useCallback(() => {
-      const timer = setTimeout(() => input.current?.focus(), 100);
-      return () => clearTimeout(timer);
-    }, []),
-  );
+  useEffect(() => {
+    const timer = setTimeout(() => input.current?.focus(), 100);
+    return () => clearTimeout(timer);
+  }, []);
 
   return (
-    <SafeAreaView style={styles.page} edges={['top']}>
+    <SafeAreaView style={styles.page} edges={['top', 'bottom']}>
       <View style={styles.bar}>
+        <BackButton />
         <TextInput
           ref={input}
           value={query}
@@ -89,7 +89,7 @@ export default function Search() {
           returnKeyType="search"
           style={styles.input}
         />
-        {/* The keyboard of an iPhone covers the tabs, and an iPhone has no back button to close it. */}
+        {/* An iPhone has no back button to close the keyboard with. */}
         {typing && (
           <Pressable accessibilityRole="button" onPress={Keyboard.dismiss} style={styles.done}>
             <Text style={styles.doneText}>Done</Text>

@@ -18,7 +18,7 @@ export default function Home() {
   const reachable = useServerReachable();
 
   return (
-    <SafeAreaView style={styles.page} edges={['top']}>
+    <SafeAreaView style={styles.page} edges={['top', 'bottom']}>
       <TopBar title="Home" />
       {!reachable ? (
         <Offline />
@@ -54,7 +54,7 @@ export default function Home() {
                 data={library.latest}
                 keyOf={(latest) => latest.item.id}
                 render={(latest) => <PosterCard item={latest.item} />}
-                action={{ label: 'All', onPress: () => router.push(`/libraries/${library.libraryId}`) }}
+                action={{ label: 'All', onPress: () => router.navigate(`/libraries/${library.libraryId}`) }}
               />
             ))}
         </ScrollView>

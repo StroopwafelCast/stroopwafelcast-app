@@ -34,7 +34,7 @@ export default function LiveTv() {
   const shown = useMemo(() => inGroup(list, group || undefined), [list, group]);
 
   return (
-    <SafeAreaView style={styles.page} edges={['top']}>
+    <SafeAreaView style={styles.page} edges={['top', 'bottom']}>
       <TopBar title="Live TV" />
       {!reachable ? (
         <Offline />
