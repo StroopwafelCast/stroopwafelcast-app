@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 import { fetchClient, serverHeaders, serverUrl } from '@/api/client';
 import { secondsToTicks } from '@/lib/format';
 import { needsConversion } from './codecs';
-import { counts, listenedMore } from './play-count';
+import { counts, listenedMore, playedOut } from './play-count';
 import * as q from './queue';
 import { createActivity, newPlayerId, prepareAudio, showOnLockScreen } from './session';
 import { audio, position, takeOver, type Track, yields } from './state';
@@ -154,8 +154,7 @@ function follow(status: AudioPlaylistStatus & { error?: unknown }) {
     counted = true;
     fetchClient.POST('/api/music/plays', { body: { trackId: playing.id } }).catch(() => undefined);
   }
-  const atEnd = !status.playing && !status.isBuffering && duration > 0 && currentTime >= duration - 0.3;
-  if (status.didJustFinish || (atEnd && q.nextIndex(state.queue) == null)) finished = true;
+  finished = playedOut(finished, status, q.nextIndex(state.queue) == null);
   audio.set({ playing: status.playing, loading: status.isBuffering || (!status.isLoaded && !finished) });
   position.set({ position: finished ? 0 : currentTime, duration });
   activity.report({ player, trackId: playing.id, positionTicks: secondsToTicks(currentTime), paused: !status.playing });
