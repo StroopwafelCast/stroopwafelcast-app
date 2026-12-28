@@ -2,13 +2,14 @@
 # A StroopwafelCast server for trying the app: the server repo's API (built from ../stroopwafelcast, or $SERVER) on a scratch
 # data folder with generated media under invented names, on http://localhost:5197 (the emulator: http://10.0.2.2:5197).
 # Live TV: the server's simulated TV stick (its web/e2e/make-dvb.mjs, needs Node), with four made-up channels and a
-# made-up guide. TMDB, the real TV stick, the RTL-SDR and discovery are off. Sign in with tester / tester-password.
+# made-up guide. Radio: three made-up internet stations (make-radio.mjs, on port 5198). TMDB, the real TV stick, the RTL-SDR and discovery are off. Sign in with tester / tester-password.
 # Usage: scripts/test-server.sh [work folder, default /tmp/stroopwafelcast-app-test]. Stop it with Ctrl+C.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SERVER="$(cd "${SERVER:-$ROOT/../stroopwafelcast}" && pwd)"
 WORK="${1:-/tmp/stroopwafelcast-app-test}"
 PORT=5197
+RADIO_PORT=5198
 FF="$SERVER/.tools/ffmpeg/ffmpeg"
 [ -x "$FF" ] || { echo "No ffmpeg: run $SERVER/scripts/get-ffmpeg.sh" >&2; exit 1; }
 
@@ -71,6 +72,30 @@ for e in 1 2 3; do
     -metadata:s:a:0 language=eng -metadata:s:a:1 language=nld -metadata:s:s:0 language=eng "$out"
 done
 
+# Music: two albums with covers, a single, and a WMA file, which the server converts for phones.
+song() { # song <output> <seconds> <tone in Hz> [ffmpeg output args...]
+  local out="$1" seconds="$2" hz="$3"; shift 3
+  [ -f "$out" ] && return
+  mkdir -p "$(dirname "$out")"
+  "$FF" -nostdin -v error -y -f lavfi -i "sine=frequency=$hz:duration=$seconds" -ac 2 "$@" "$out"
+}
+album() { # album <artist> <title> <year> <cover colour> <songs...>
+  local artist="$1" title="$2" year="$3" colour="$4" n=0; shift 4
+  for name in "$@"; do
+    n=$((n + 1))
+    song "$M/Music/$artist/$title/0$n $name.mp3" $((20 + n * 5)) $((260 + n * 60)) -c:a libmp3lame -b:a 128k -id3v2_version 3 \
+      -metadata title="$name" -metadata artist="$artist" -metadata album="$title" -metadata track=$n -metadata date="$year"
+  done
+  [ -f "$M/Music/$artist/$title/cover.jpg" ] || "$FF" -nostdin -v error -y -f lavfi \
+    -i "gradients=size=600x600:c0=$colour:c1=black:duration=1" -frames:v 1 "$M/Music/$artist/$title/cover.jpg"
+}
+album "Oda Fenwick" "Paper Lanterns" 2018 0xdc9230 "Kindling" "Paper Lanterns" "Low Tide Letters" "The Long Orchard"
+album "The Mossgate Four" "Slow Harbour" 2022 0x2f7bd9 "Anchor Row" "Slow Harbour" "Gull Street"
+song "$M/Music/Oda Fenwick/Oda Fenwick - Winter Ferry.mp3" 30 520 -c:a libmp3lame -b:a 128k \
+  -metadata title="Winter Ferry" -metadata artist="Oda Fenwick" -metadata date=2020
+song "$M/Music/Tobin Hale/Tobin Hale - Nine Past Nine.wma" 25 600 -c:a wmav2 -b:a 128k \
+  -metadata title="Nine Past Nine" -metadata artist="Tobin Hale"
+
 mkdir -p "$WORK/data" "$WORK/sticks"
 echo '{"devices":[]}' > "$WORK/sticks/none.json"
 mkdir -p "$WORK/tuner"
@@ -88,17 +113,19 @@ env ASPNETCORE_ENVIRONMENT=Development STROOPWAFELCAST_DATA_DIR="$WORK/data" Str
   dotnet run --project "$SERVER/src/StroopwafelCast.Api" --no-build --no-launch-profile --urls "http://localhost:$PORT" \
   > "$WORK/api.log" 2>&1 &
 API=$!
-trap 'kill $API 2>/dev/null' EXIT
+node "$(dirname "$0")/make-radio.mjs" "$FF" "$RADIO_PORT" > "$WORK/radio.log" 2>&1 &
+RADIO=$!
+trap 'kill $API $RADIO 2>/dev/null' EXIT
 for _ in $(seq 1 120); do curl -sf "http://localhost:$PORT/api/health" >/dev/null && break; sleep 1; done
 
 JAR="$WORK/cookies"
 api() { curl -sf -b "$JAR" -c "$JAR" -H 'X-StroopwafelCast-Request: 1' -H 'Content-Type: application/json' "$@"; }
 URL="http://localhost:$PORT/api"
-# First run: the administrator, a user to sign in with, the two libraries, and live TV.
+# First run: the administrator, a user to sign in with, the three libraries, live TV and radio.
 if [ "$(curl -sf "$URL/setup/status" | grep -o '"isSetupComplete":[a-z]*')" = '"isSetupComplete":false' ]; then
   api -d '{"username":"admin","password":"admin-password-test"}' "$URL/setup" >/dev/null
   api -d '{"username":"tester","password":"tester-password","isAdmin":false}' "$URL/users" >/dev/null
-  for lib in "Films:Movies:$M/Films" "Series:Shows:$M/Series"; do
+  for lib in "Films:Movies:$M/Films" "Series:Shows:$M/Series" "Music:Music:$M/Music"; do
     IFS=: read -r name type path <<< "$lib"
     api -d "{\"name\":\"$name\",\"type\":\"$type\",\"paths\":[\"$path\"],\"fetchFromInternet\":false}" "$URL/libraries" >/dev/null
   done
@@ -117,6 +144,7 @@ if [ "$(curl -sf "$URL/setup/status" | grep -o '"isSetupComplete":[a-z]*')" = '"
   api "$URL/livetv/channels" | grep -o '"id":"[^"]*","number":"[^"]*","name":"[^"]*"' | while IFS='"' read -r _ _ _ channel _ _ _ _ _ _ _ name _; do
     api -X PUT -d "{\"hidden\":null,\"guide\":{\"mode\":\"Manual\",\"sourceId\":\"$GUIDE\",\"xmltvId\":\"${name,,}.test\"}}" "$URL/livetv/channels/$channel" >/dev/null
   done
+  api -d "{\"name\":\"Radio\",\"location\":\"http://127.0.0.1:$RADIO_PORT/stations.m3u\",\"purpose\":\"Radio\"}" "$URL/livetv/playlists" >/dev/null
 else
   # The guide is around now again.
   api -d '{"username":"admin","password":"admin-password-test"}' "$URL/auth/login" >/dev/null
