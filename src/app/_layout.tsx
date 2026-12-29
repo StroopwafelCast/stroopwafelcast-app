@@ -4,10 +4,13 @@ import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { AppState } from 'react-native';
+import { AppState, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { ApiError } from '@/api/client';
+import { MiniPlayer } from '@/components/audio/mini-player';
 import { DeviceNotices } from '@/components/device-notices';
+import { Sidebar } from '@/components/sidebar';
 import { TaskTap } from '@/components/task-tap';
 import { startDownloads } from '@/lib/downloads';
 import { appTooOld } from '@/lib/features';
@@ -64,47 +67,59 @@ export default function RootLayout() {
 
   const oldApp = appTooOld(server, Constants.expoConfig?.version ?? '0');
 
+  const signedIn = !!server && !!token && !oldApp;
+
   if (!loaded) return null;
   return (
-    <QueryClientProvider client={queryClient}>
-      <ThemeProvider value={theme}>
-        <StatusBar style="light" />
-        {/* Portrait everywhere but the player; each screen says so, so leaving the player always comes back upright. */}
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: colors.background },
-            orientation: 'portrait_up',
-          }}>
-          <Stack.Protected guard={!server && localNetworkIntro}>
-            <Stack.Screen name="local-network" />
-          </Stack.Protected>
-          <Stack.Protected guard={!server && !localNetworkIntro}>
-            <Stack.Screen name="connect" />
-          </Stack.Protected>
-          <Stack.Protected guard={!!server && oldApp}>
-            <Stack.Screen name="update-app" />
-          </Stack.Protected>
-          <Stack.Protected guard={!!server && !token && !oldApp}>
-            <Stack.Screen name="sign-in" />
-          </Stack.Protected>
-          <Stack.Protected guard={!!server && !!token && !oldApp}>
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="items/[id]" />
-            <Stack.Screen name="libraries/[id]" />
-            <Stack.Screen name="people/[id]" />
-            <Stack.Screen name="collections/[id]" />
-            <Stack.Screen name="channels/[id]" />
-            <Stack.Screen name="account" options={{ presentation: 'modal' }} />
-            <Stack.Screen name="link" />
-            <Stack.Screen name="play/[id]" options={player} />
-            <Stack.Screen name="disc/[id]" options={player} />
-            <Stack.Screen name="live/[id]" options={player} />
-          </Stack.Protected>
-        </Stack>
-        {!!server && !!token && !oldApp && <DeviceNotices />}
-        {!!server && !!token && !oldApp && <TaskTap />}
-      </ThemeProvider>
-    </QueryClientProvider>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider value={theme}>
+          <StatusBar style="light" />
+          {/* Portrait everywhere but the player; each screen says so, so leaving the player always comes back upright. */}
+          <Sidebar enabled={signedIn}>
+            <View style={{ flex: 1 }}>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: colors.background },
+                  orientation: 'portrait_up',
+                }}>
+                <Stack.Protected guard={!server && localNetworkIntro}>
+                  <Stack.Screen name="local-network" />
+                </Stack.Protected>
+                <Stack.Protected guard={!server && !localNetworkIntro}>
+                  <Stack.Screen name="connect" />
+                </Stack.Protected>
+                <Stack.Protected guard={!!server && oldApp}>
+                  <Stack.Screen name="update-app" />
+                </Stack.Protected>
+                <Stack.Protected guard={!!server && !token && !oldApp}>
+                  <Stack.Screen name="sign-in" />
+                </Stack.Protected>
+                <Stack.Protected guard={signedIn}>
+                  <Stack.Screen name="(main)" />
+                  <Stack.Screen name="search" options={{ animation: 'fade' }} />
+                  <Stack.Screen name="items/[id]" />
+                  <Stack.Screen name="people/[id]" />
+                  <Stack.Screen name="collections/[id]" />
+                  <Stack.Screen name="channels/[id]" />
+                  <Stack.Screen name="albums/[id]" />
+                  <Stack.Screen name="artists/[id]" />
+                  <Stack.Screen name="now-playing" options={{ presentation: 'modal' }} />
+                  <Stack.Screen name="account" options={{ presentation: 'modal' }} />
+                  <Stack.Screen name="link" />
+                  <Stack.Screen name="play/[id]" options={player} />
+                  <Stack.Screen name="disc/[id]" options={player} />
+                  <Stack.Screen name="live/[id]" options={player} />
+                </Stack.Protected>
+              </Stack>
+            </View>
+            <MiniPlayer signedIn={signedIn} />
+          </Sidebar>
+          {signedIn && <DeviceNotices />}
+          {signedIn && <TaskTap />}
+        </ThemeProvider>
+      </QueryClientProvider>
+    </GestureHandlerRootView>
   );
 }
