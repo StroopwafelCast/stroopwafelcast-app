@@ -6,6 +6,7 @@ import { $api } from '@/api/client';
 import { PosterCard, Row, ThumbCard } from '@/components/cards';
 import { OnNowRow } from '@/components/live/on-now';
 import { useChannels } from '@/components/live/use-live';
+import { AlbumCard } from '@/components/music/album-card';
 import { TopBar } from '@/components/top-bar';
 import { Failed, Loading, Offline } from '@/components/ui';
 import { onNow } from '@/lib/live';
@@ -18,7 +19,7 @@ export default function Home() {
   const reachable = useServerReachable();
 
   return (
-    <SafeAreaView style={styles.page} edges={['top']}>
+    <SafeAreaView style={styles.page} edges={['top', 'bottom']}>
       <TopBar title="Home" />
       {!reachable ? (
         <Offline />
@@ -45,18 +46,33 @@ export default function Home() {
             keyOf={(e) => e.item.id}
             render={(e) => <ThumbCard item={e.item} thumb={e.thumb} />}
           />
-          {home.data.libraries
-            .filter((library) => library.type === 'Movies' || library.type === 'Shows')
-            .map((library) => (
+          <Row
+            title="Played recently"
+            data={home.data.playedRecently}
+            keyOf={(album) => album.id}
+            render={(album) => <AlbumCard album={album} />}
+          />
+          {home.data.libraries.map((library) =>
+            library.type === 'Music' ? (
+              <Row
+                key={library.libraryId}
+                title={library.name}
+                data={library.albums ?? []}
+                keyOf={(album) => album.id}
+                render={(album) => <AlbumCard album={album} />}
+                action={{ label: 'All', onPress: () => router.navigate(`/libraries/${library.libraryId}`) }}
+              />
+            ) : library.type === 'Movies' || library.type === 'Shows' ? (
               <Row
                 key={library.libraryId}
                 title={library.name}
                 data={library.latest}
                 keyOf={(latest) => latest.item.id}
                 render={(latest) => <PosterCard item={latest.item} />}
-                action={{ label: 'All', onPress: () => router.push(`/libraries/${library.libraryId}`) }}
+                action={{ label: 'All', onPress: () => router.navigate(`/libraries/${library.libraryId}`) }}
               />
-            ))}
+            ) : null,
+          )}
         </ScrollView>
       )}
     </SafeAreaView>

@@ -3,13 +3,16 @@ import type { LiveChannel, ProgrammeSummary } from '@/api/client';
 /** The group filter's value for this person's favourites (no playlist group starts with a colon). */
 export const FAVORITES = ':favorites';
 
+/** What the group filter looks at: a channel, or a radio station. */
+type Grouped = { group?: string | null; favorite: boolean };
+
 /** The groups of the channels, in the order the channels have. */
-export function groupsOf(channels: LiveChannel[]): string[] {
+export function groupsOf(channels: Grouped[]): string[] {
   return [...new Set(channels.map((c) => c.group).filter((g): g is string => !!g))];
 }
 
 /** The channels in a group of the filter (all of them without one), in the order everyone sees. */
-export function inGroup(channels: LiveChannel[], group: string | undefined): LiveChannel[] {
+export function inGroup<T extends Grouped>(channels: T[], group: string | undefined): T[] {
   if (!group) return channels;
   if (group === FAVORITES) return channels.filter((c) => c.favorite);
   return channels.filter((c) => c.group === group);
