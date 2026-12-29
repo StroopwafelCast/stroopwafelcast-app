@@ -76,6 +76,9 @@
   "overrides": {
     "openapi-typescript": {
       "typescript": "$typescript"
-    }
+    },
+    "glob@^13.0.6": "^14.0.6",
+    "glob@^10.4.1": "^14.0.6",
+    "minimatch@^10.2.2": "^11.0.8"
   }
 }
